@@ -1,0 +1,148 @@
+{% extends "painel/base.html" %}
+{% block titulo %}Arquivos{% endblock %}
+{% block conteudo %}
+<h2>Arquivos (FTP) · {{ servidor.nome }}</h2>
+<section class="card">
+  <h3>Enviar arquivo ao vsftpd</h3>
+  {% if pode.arquivo %}
+  <form id="form-envio">
+    <label for="arquivo">Arquivo ({{ extensoes }} · até {{ limite_mb }} MB)</label>
+    <input type="file" id="arquivo" name="arquivo" required>
+    <p class="campo-erro" id="erro-arquivo" role="alert"></p>
+    <button class="btn" id="btn-enviar" type="submit">Enviar por FTP</button>
+  </form>
+  <div id="andamento" hidden>
+    <progress id="prog" max="100" value="0" aria-label="Progresso do envio"></progress>
+    <small id="etapa" role="status"></small>
+  </div>
+  {% else %}
+  <p class="alerta aviso">Seu perfil ({{ papel }}) permite apenas consultar e baixar arquivos.</p>
+  {% endif %}
+  <div id="resultado" hidden></div>
+</section>
+<section class="card" style="margin-top:12px">
+  <div class="linha"><h3>Arquivos no servidor</h3><button id="btn-listar" class="btn sec pequeno">Atualizar
+    lista</button></div>
+  <div class="rolagem"><table>
+    <thead><tr><th>Nome</th><th>Tamanho</th><th>Modificado</th><th>Ações</th></tr></thead>
+    <tbody id="lista"></tbody>
+  </table></div>
+</section>
+<section class="card" style="margin-top:12px">
+  <h3>Operações recentes da sessão</h3><ul class="ops" id="operacoes"></ul>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+function etapa(texto, pct) {
+  document.getElementById("andamento").hidden = false;
+  document.getElementById("etapa").textContent = texto;
+  const p = document.getElementById("prog");
+  if (pct == null) p.removeAttribute("value"); else p.value = pct;   // sem valor = indeterminado
+}
+function mostrarResultado(r) {
+  const i = r.integridade || r, caixa = document.getElementById("resultado");
+  const hash = (v, vazio) => h("code", {}, v ? v.slice(0, 16) + "…" : vazio || "indisponível");
+  const sel = i.integro ? h("span", {class: "selo ok"}, "✔ íntegro")
+                        : h("span", {class: "selo aviso"}, "⚠ não confirmado");
+  caixa.hidden = false;
+  caixa.replaceChildren(h("h3", {}, "Resultado: ", r.nome || i.nome, " ", sel),
+    h("table", {},
+      r.resposta_ftp ? h("tr", {}, h("th", {}, "Resposta do FTP"), h("td", {}, r.resposta_ftp,
+        r.substituiu ? " (arquivo existente substituído)" : "")) : null,
+      r.tamanho != null ? h("tr", {}, h("th", {}, "Tamanho"), h("td", {}, fmtBytes(r.tamanho))) : null,
+      h("tr", {}, h("th", {}, "SHA-256 enviado"), h("td", {}, hash(i.sha_local, "— (sem cópia local)"))),
+      h("tr", {}, h("th", {}, "SHA-256 via FTP"), h("td", {}, hash(i.sha_ftp), " ",
+        i.ftp_igual_local === true ? "✔ igual ao enviado" : i.ftp_igual_local === false ? "✖ diferente" :
+            "")),
+      h("tr", {}, h("th", {}, "SHA-256 via HTTP"), h("td", {}, hash(i.http.sha256), " ",
+        i.http.sha256 ? (i.http_igual_ftp ? "✔ igual ao FTP" : "✖ diferente do FTP")
+                      : "✖ não localizado na publicação (HTTP " + (i.http.codigo ?? "?") + ")")),
+      h("tr", {}, h("th", {}, "Publicação"), h("td", {},
+        h("a", {href: i.http.url, target: "_blank", rel: "noopener"}, i.http.url)))));
+}
+async function listar() {
+  const corpo = document.getElementById("lista");
+  try {
+    const d = await api("/api/arquivos/");
+    corpo.replaceChildren();
+    if (!d.arquivos.length) corpo.append(h("tr", {}, h("td", {colspan: 4, class: "vazio"},
+        "Nenhum arquivo.")));
+    for (const a of d.arquivos) {
+      corpo.append(h("tr", {},
+        h("td", {}, h("a", {href: a.url, target: "_blank", rel: "noopener"}, a.nome)),
+        h("td", {}, fmtBytes(a.tamanho)), h("td", {}, fmtData(a.modificado)),
+        h("td", {}, h("a", {class: "btn sec pequeno", href: "/arquivos/baixar/" +
+            encodeURIComponent(a.nome) + "/"}, "Baixar"), " ",
+          h("button", {class: "btn sec pequeno", onclick: () => verificar(a.nome)},
+              "Verificar integridade"))));
+    }
+  } catch (e) { corpo.replaceChildren(h("tr", {}, h("td", {colspan: 4, class: "alerta erro"},
+      e.message))); }
+}
+async function verificar(nome) {
+  try {
+    const r = await api("/api/arquivos/" + encodeURIComponent(nome) + "/integridade/");
+    mostrarResultado(r);
+    notificar(r.integro ? "ok" : "aviso", nome + ": " + (r.integro ? "FTP e HTTP idênticos." :
+        "integridade não confirmada."));
+  } catch (e) { notificar("erro", e.message); }
+  operacoes();
+}
+async function operacoes() {
+  try { renderOperacoes(document.getElementById("operacoes"),
+      (await api("/api/operacoes/")).operacoes); } catch (_) {}
+}
+function enviar(form) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/arquivos/enviar/");
+    xhr.setRequestHeader("X-CSRFToken", CSRF);
+    xhr.timeout = 180000;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) etapa("Enviando ao console… " + Math.round(e.loaded * 100 / e.total) + " %",
+          e.loaded * 100 / e.total);
+    };
+    xhr.upload.onload = () => etapa("Transferindo ao vsftpd e conferindo integridade…", null);
+    xhr.onload = () => {
+      let d = null;
+      try { d = JSON.parse(xhr.responseText); } catch (_) {}
+      if (xhr.status === 401) sessaoExpirada();
+      if (xhr.status >= 200 && xhr.status < 300) resolve(d);
+      else reject(new ErroApi((d && d.mensagem) || "Falha (HTTP " + xhr.status + ").", xhr.status, d));
+    };
+    xhr.onerror = xhr.ontimeout = () => {
+      perdaComunicacao();
+      reject(new ErroApi("Sem comunicação com o console.", 0));
+    };
+    xhr.send(new FormData(form));
+  });
+}
+const form = document.getElementById("form-envio");
+if (form) form.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  mostrarErroCampo("erro-arquivo", "");
+  const botao = document.getElementById("btn-enviar");
+  botao.disabled = true;
+  etapa("Iniciando envio…", 0);
+  try {
+    const r = await enviar(form);
+    mostrarResultado(r);
+    notificar(r.integridade.integro ? "ok" : "aviso", r.nome + " enviado ao vsftpd" +
+      (r.integridade.integro ? " e conferido (FTP = HTTP)." : "; publicação HTTP não confirmada."));
+    form.reset();
+    listar();
+  } catch (e) {
+    mostrarErroCampo("erro-arquivo", e.message);
+    notificar("erro", e.message);
+  } finally {
+    botao.disabled = false;
+    document.getElementById("andamento").hidden = true;
+    operacoes();
+  }
+});
+document.getElementById("btn-listar").addEventListener("click", listar);
+listar(); operacoes();
+sondar(operacoes, 5000);
+</script>
+{% endblock %}

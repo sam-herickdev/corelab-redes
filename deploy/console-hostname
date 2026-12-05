@@ -1,0 +1,13 @@
+#!/bin/bash
+# /usr/local/sbin/console-hostname
+# Executado como root via sudo, somente pelo console-gateway. Aceita exatamente
+# UM argumento e o valida antes de chamar o hostnamectl.
+set -eu
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[ "$#" -eq 1 ] || { echo "uso: console-hostname NOME" >&2; exit 2; }
+nome="$1"
+if ! [[ "$nome" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$ ]] || [[ "$nome" == *..* ]]; then
+  echo "nome invalido" >&2
+  exit 3
+fi
+exec /usr/bin/hostnamectl set-hostname "$nome"

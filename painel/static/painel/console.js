@@ -1,0 +1,134 @@
+"use strict";
+/* Utilitários do Console N2: DOM seguro, chamadas à API, avisos e formatação. */
+const CSRF = document.querySelector('meta[name="csrf-token"]').content;
+
+/* h("div", {class: "x"}, "texto", outroNo): cria elementos SEM innerHTML (evita XSS) */
+function h(tag, props = {}, ...filhos) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const f of filhos.flat()) {
+    if (f != null && f !== false) n.append(f.nodeType ? f : document.createTextNode(String(f)));
+  }
+  return n;
+}
+
+class ErroApi extends Error {
+  constructor(mensagem, status, dados) {
+    super(mensagem);
+    this.status = status;
+    this.dados = dados;
+  }
+}
+
+/* ---- avisos e faixa de comunicação ---- */
+function notificar(tipo, texto, ms) {
+  const rotulo = {ok: "✔ Sucesso", erro: "✖ Falha", aviso: "⚠ Atenção", info: "◌ Informação"}[tipo];
+  const t = h("div", {class: "toast " + tipo, role: tipo === "erro" ? "alert" : "status"},
+    h("strong", {}, rotulo), h("span", {}, texto));
+  document.getElementById("toasts").append(t);
+  setTimeout(() => t.remove(), ms || (tipo === "erro" ? 10000 : 5000));
+}
+function faixa(texto, tipo) {
+  const f = document.getElementById("faixa");
+  f.hidden = !texto;
+  f.className = "faixa " + (tipo || "");
+  f.textContent = texto || "";
+}
+let semComunicacao = false;
+function perdaComunicacao() {
+  if (semComunicacao) return;
+  semComunicacao = true;
+  faixa("Sem comunicação com o console desde " + new Date().toLocaleTimeString("pt-BR") +
+        ". Os dados exibidos podem estar desatualizados.", "erro");
+  notificar("erro", "Perda de comunicação com o servidor.");
+}
+function comunicacaoOk() {
+  if (!semComunicacao) return;
+  semComunicacao = false;
+  faixa("");
+  notificar("ok", "Comunicação restabelecida.");
+}
+function sessaoExpirada() {
+  faixa("Sua sessão expirou. Redirecionando para o login…", "aviso");
+  setTimeout(() => {
+    location.href = "/login/?expirada=1&next=" + encodeURIComponent(location.pathname);
+  }, 1500);
+}
+
+/* ---- chamadas à API (timeout, CSRF, tratamento de 401/403/erros) ---- */
+async function api(url, opcoes = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opcoes.timeout || 20000);
+  try {
+    const r = await fetch(url, {
+      method: opcoes.metodo || "GET", body: opcoes.corpo, credentials: "same-origin",
+      headers: {"X-CSRFToken": CSRF, "Accept": "application/json"}, signal: ctl.signal});
+    let dados = null;
+    try { dados = await r.json(); } catch (_) { /* resposta sem JSON */ }
+    comunicacaoOk();
+    if (r.status === 401) {
+      sessaoExpirada();
+      throw new ErroApi("Sessão expirada.", 401, dados);
+    }
+    if (!r.ok) throw new ErroApi((dados && dados.mensagem) || "Falha (HTTP " + r.status + ").", r.status,
+        dados);
+    return dados;
+  } catch (e) {
+    if (e instanceof ErroApi) throw e;
+    perdaComunicacao();
+    throw new ErroApi("Sem comunicação com o console (rede ou servidor indisponível).", 0);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+const post = (url, campos) => api(url, {metodo: "POST", corpo: new URLSearchParams(campos)});
+
+/* ---- formatação ---- */
+function fmtBytes(n) {
+  if (n == null) return "—";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i ? n.toFixed(1) : n) + " " + u[i];
+}
+function fmtDur(s) {
+  const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d} d ${hh} h` : hh ? `${hh} h ${m} min` : `${m} min`;
+}
+const paraData = (t) => new Date(typeof t === "number" ? t * 1000 : t);
+const fmtHora = (t) => t ? paraData(t).toLocaleTimeString("pt-BR") : "—";
+const fmtData = (t) => t ? paraData(t).toLocaleString("pt-BR") : "—";
+const idade = (s) => s < 60 ? Math.round(s) + " s" : Math.round(s / 60) + " min";
+
+/* ---- componentes ---- */
+const SELOS = {
+  ativo: ["●", "Ativo", "ok"], inativo: ["○", "Inativo", "neutro"], falha: ["✖", "Falha", "erro"],
+  desconhecido: ["?", "Desconhecido", "aviso"], em_andamento: ["↻", "Em andamento", "info"],
+  concluida: ["✔", "Concluída", "ok"]};
+function selo(estado) {
+  const [simbolo, texto, cor] = SELOS[estado] || SELOS.desconhecido;
+  return h("span", {class: "selo " + cor}, simbolo + " " + texto);
+}
+function renderOperacoes(alvo, ops) {
+  alvo.replaceChildren();
+  if (!ops.length) { alvo.append(h("li", {class: "vazio"}, "Nenhuma operação nesta sessão.")); return; }
+  for (const o of ops) {
+    alvo.append(h("li", {class: "op"},
+      h("div", {}, h("strong", {}, o.tipo), " ", o.descricao, h("br"), h("small", {}, o.detalhe || "")),
+      o.estado === "em_andamento" && o.progresso != null
+        ? h("progress", {max: 100, value: o.progresso, "aria-label": "progresso"}) : null,
+      h("div", {class: "op-dir"}, selo(o.estado), h("br"), h("small", {}, fmtHora(o.inicio)))));
+  }
+}
+function sondar(fn, ms) {
+  const ciclo = async () => {
+    if (!document.hidden) { try { await fn(); } catch (_) { /* já notificado por api() */ } }
+    setTimeout(ciclo, ms);
+  };
+  ciclo();
+}
+function mostrarErroCampo(id, texto) { document.getElementById(id).textContent = texto || ""; }

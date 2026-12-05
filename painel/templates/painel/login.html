@@ -1,0 +1,29 @@
+{% load static %}<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · Console N2</title>
+  <link rel="stylesheet" href="{% static 'painel/console.css' %}">
+</head>
+<body>
+<main class="login card">
+  <h1>Console integrado de serviços</h1>
+  <p class="mudo">Redes de Computadores II · N2 · Parte 1</p>
+  {% if request.GET.expirada %}<div class="alerta aviso" role="alert">Sua sessão expirou. Entre
+    novamente.</div>{% endif %}
+  {% if request.GET.saiu %}<div class="alerta ok" role="status">Você saiu do console.</div>{% endif %}
+  {% if form.errors %}<div class="alerta erro" role="alert">Usuário ou senha inválidos. Confira e tente
+    novamente.</div>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="id_username">Usuário</label>
+    <input type="text" name="username" id="id_username" autocomplete="username" autofocus required>
+    <label for="id_password">Senha</label>
+    <input type="password" name="password" id="id_password" autocomplete="current-password" required>
+    <p><button class="btn" type="submit">Entrar</button></p>
+  </form>
+</main>
+</body>
+</html>

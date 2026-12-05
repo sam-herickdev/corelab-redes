@@ -1,0 +1,44 @@
+{% extends "painel/base.html" %}
+{% block titulo %}Logs técnicos{% endblock %}
+{% block conteudo %}
+<h2>Logs técnicos · {{ servidor.nome }}</h2>
+<section class="card">
+  <form id="form-logs" class="linha">
+    <div><label for="servico">Serviço</label>
+      <select id="servico">{% for f in fontes %}<option
+        value="{{ f.chave }}">{{ f.rotulo }}</option>{% endfor %}</select></div>
+    <div><label for="linhas">Linhas (1 a 200)</label>
+      <input type="number" id="linhas" min="1" max="200" value="50"></div>
+    <div><label for="filtro">Filtro de texto</label>
+      <input type="text" id="filtro" maxlength="80" placeholder="ex.: Accepted, status=sent"></div>
+    <button class="btn" type="submit">Consultar</button>
+  </form>
+  <p class="campo-erro" id="erro-logs" role="alert"></p>
+  <p class="mudo" id="meta-logs" role="status"></p>
+  <pre class="log" id="saida-logs" tabindex="0">Escolha o serviço e clique em Consultar (a consulta é sob
+    demanda).</pre>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById("form-logs").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const saida = document.getElementById("saida-logs");
+  mostrarErroCampo("erro-logs", "");
+  saida.textContent = "Consultando…";
+  const p = new URLSearchParams({servico: document.getElementById("servico").value,
+    linhas: document.getElementById("linhas").value, filtro: document.getElementById("filtro").value});
+  try {
+    const r = await api("/api/logs/?" + p);
+    saida.textContent = r.linhas.length ? r.linhas.join("\n") : "(nenhuma linha encontrada)";
+    document.getElementById("meta-logs").textContent = "Fonte: " + r.origem + " · " + r.linhas.length +
+      " linha(s) · limite " + r.limite + " · consultado às " + fmtHora(Date.now());
+  } catch (e) {
+    saida.textContent = "(sem dados)";
+    document.getElementById("meta-logs").textContent = "";
+    mostrarErroCampo("erro-logs", e.message);
+    notificar("erro", e.message);
+  }
+});
+</script>
+{% endblock %}

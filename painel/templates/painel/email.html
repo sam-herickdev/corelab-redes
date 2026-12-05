@@ -1,0 +1,181 @@
+{% extends "painel/base.html" %}
+{% block titulo %}E-mail{% endblock %}
+{% block conteudo %}
+<h2>E-mail · SMTP e IMAP · {{ servidor.nome }}</h2>
+{% if not contas %}
+<div class="alerta aviso" role="alert">Nenhuma conta de teste foi autorizada para o seu usuário. Peça ao
+  administrador.</div>
+{% else %}
+<div class="linha">
+  <div><label for="conta">Conta de teste</label>
+    <select id="conta">{% for c in contas %}<option
+      value="{{ c.chave }}">{{ c.endereco }}</option>{% endfor %}</select></div>
+  <div class="abas" role="tablist" aria-label="Pastas">
+    <button role="tab" data-pasta="INBOX" aria-selected="true">Recebidas</button>
+    <button role="tab" data-pasta="ENVIADOS" aria-selected="false">Enviados</button>
+  </div>
+  <button id="btn-atualizar" class="btn sec">Atualizar</button>
+  {% if pode.email %}<button id="btn-nova" class="btn">Nova mensagem</button>{% endif %}
+</div>
+<div class="email">
+  <section class="card lista" aria-label="Mensagens"><div id="lista"></div></section>
+  <section class="card" id="leitura" aria-live="polite"><p class="vazio">Selecione uma mensagem para
+    ler.</p></section>
+</div>
+{% if pode.email %}
+<section class="card" id="compor" style="margin-top:12px" hidden>
+  <h3>Nova mensagem</h3>
+  <form id="form-envio" novalidate>
+    <input type="hidden" id="em_resposta" value="">
+    <label>De</label><div id="de" class="pilula"></div>
+    <label for="para">Para</label>
+    <input type="text" id="para" placeholder="suporte@empresa.test" autocomplete="off">
+    <p class="campo-erro" id="erro-para" role="alert"></p>
+    <label for="assunto">Assunto</label>
+    <input type="text" id="assunto" maxlength="200">
+    <p class="campo-erro" id="erro-assunto" role="alert"></p>
+    <label for="corpo">Mensagem</label>
+    <textarea id="corpo"></textarea>
+    <p class="campo-erro" id="erro-corpo" role="alert"></p>
+    <button class="btn" id="btn-enviar" type="submit">Enviar por SMTP</button>
+    <button class="btn sec" id="btn-cancelar" type="button">Fechar</button>
+    <p class="campo-erro" id="erro-envio" role="alert"></p>
+  </form>
+  <div id="resultado-envio"></div>
+</section>
+{% else %}
+<p class="alerta aviso">Seu perfil ({{ papel }}) permite apenas ler as mensagens das contas autorizadas.</p>
+{% endif %}
+<section class="card" style="margin-top:12px"><h3>Operações recentes da sessão</h3><ul class="ops"
+  id="operacoes"></ul></section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if contas %}
+<script>
+const PODE_ENVIAR = {{ pode.email|yesno:"true,false" }};
+const CAMPOS = {destinatarios: "para", destinatario_invalido: "para", assunto: "assunto", corpo: "corpo"};
+let pasta = "INBOX", uidAtual = null, aberta = null;
+const conta = () => document.getElementById("conta").value;
+const q = (extra) => "conta=" + encodeURIComponent(conta()) + "&pasta=" + pasta + (extra || "");
+
+async function carregarLista() {
+  const alvo = document.getElementById("lista");
+  alvo.replaceChildren(h("p", {class: "vazio"}, "Carregando…"));
+  try {
+    const d = await api("/api/email/mensagens/?" + q());
+    alvo.replaceChildren();
+    if (!d.mensagens.length) alvo.append(h("p", {class: "vazio"}, "Nenhuma mensagem nesta pasta."));
+    for (const m of d.mensagens) {
+      alvo.append(h("div", {class: "msg-item" + (m.lida ? "" : " nova"), role: "button", tabindex: "0",
+        "aria-current": m.uid === uidAtual ? "true" : null, onclick: () => abrir(m.uid),
+        onkeydown: (ev) => { if (ev.key === "Enter") abrir(m.uid); }},
+        h("div", {}, pasta === "INBOX" ? m.de : "Para: " + m.para), h("div", {}, m.assunto), h("small", {},
+            m.data)));
+    }
+  } catch (e) { alvo.replaceChildren(h("p", {class: "alerta erro"}, e.message)); notificar("erro",
+      e.message); }
+}
+
+async function abrir(uid) {
+  uidAtual = uid;
+  const painel = document.getElementById("leitura");
+  try {
+    aberta = await api("/api/email/mensagem/?" + q("&uid=" + uid));
+    painel.replaceChildren(h("h3", {}, aberta.assunto),
+      h("p", {}, h("strong", {}, "De: "), aberta.de, h("br"), h("strong", {}, "Para: "), aberta.para,
+          h("br"),
+        h("strong", {}, "Data: "), aberta.data),
+      h("pre", {class: "msg"}, aberta.corpo || "(sem texto)"),
+      aberta.anexos.length ? h("p", {}, "Anexos: " + aberta.anexos.join(", ")) : null,
+      PODE_ENVIAR ? h("button", {class: "btn", onclick: responder}, "Responder") : null);
+    carregarLista();
+  } catch (e) { notificar("erro", e.message); }
+}
+
+function abrirComposicao() {
+  document.getElementById("compor").hidden = false;
+  document.getElementById("de").textContent = document.getElementById("conta").selectedOptions[0].textContent;
+  for (const id of ["para", "assunto", "corpo"]) mostrarErroCampo("erro-" + id, "");
+  document.getElementById("resultado-envio").replaceChildren();
+  mostrarErroCampo("erro-envio", "");
+}
+function responder() {
+  abrirComposicao();
+  const de = (aberta.de.match(/<([^>]+)>/) || [null, aberta.de])[1];
+  document.getElementById("para").value = de;
+  document.getElementById("assunto").value = /^re:/i.test(aberta.assunto) ? aberta.assunto : "Re: " +
+      aberta.assunto;
+  document.getElementById("em_resposta").value = aberta.message_id;
+  document.getElementById("corpo").value = "\n\n> " + aberta.corpo.trim().split("\n").join("\n> ");
+  document.getElementById("corpo").focus();
+}
+function evidencia(ok, texto) {
+  const simbolo = ok === true ? "✔" : ok === false ? "✖" : "—";
+  return h("li", {}, simbolo + " " + texto);
+}
+function mostrarEvidencias(r) {
+  const entregas = r.entregas.map((e) => evidencia(e.na_caixa,
+    e.na_caixa === null ? "Entrega a " + e.destinatario + ": não verificável (sem conta de teste)"
+      : e.na_caixa ? "Mensagem encontrada na caixa de " + e.destinatario : "Mensagem NÃO encontrada em " +
+          e.destinatario));
+  document.getElementById("resultado-envio").replaceChildren(h("h3", {}, "Evidências do envio"),
+    h("ul", {class: "evidencias"},
+      evidencia(true, "SMTP aceitou a mensagem: " + r.smtp.resposta),
+      entregas,
+      evidencia(r.copia.ok, r.copia.ok ? "Cópia salva na pasta \"" + r.copia.pasta + "\" do remetente"
+        : "FALHA ao salvar a cópia em Enviados: " + r.copia.erro +
+            " — a mensagem JÁ foi enviada; NÃO reenviar.")));
+}
+function limparErros() { ["para", "assunto", "corpo", "envio"].forEach((c) => mostrarErroCampo("erro-" + c,
+    "")); }
+
+const formEnvio = document.getElementById("form-envio");
+if (formEnvio) formEnvio.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  limparErros();
+  const botao = document.getElementById("btn-enviar");
+  botao.disabled = true;
+  try {
+    const r = await post("/api/email/enviar/", {conta: conta(), para: document.getElementById("para").value,
+      assunto: document.getElementById("assunto").value, corpo: document.getElementById("corpo").value,
+      em_resposta: document.getElementById("em_resposta").value});
+    mostrarEvidencias(r);
+    if (r.copia.ok) notificar("ok", "Mensagem enviada e copiada em Enviados.");
+    else notificar("aviso", "Enviada, mas a cópia em Enviados falhou. Não reenvie.", 12000);
+    carregarLista();
+  } catch (e) {
+    const campo = e.dados && CAMPOS[e.dados.erro];
+    if (campo) mostrarErroCampo("erro-" + campo, e.message);
+    else mostrarErroCampo("erro-envio", (e.dados && e.dados.erro && e.dados.erro.startsWith("smtp")
+      ? "Falha no ENVIO (nada foi aceito pelo SMTP): " : "") + e.message);
+    notificar("erro", e.message);
+  } finally {
+    botao.disabled = false;
+    operacoes();
+  }
+});
+async function operacoes() {
+  try { renderOperacoes(document.getElementById("operacoes"),
+      (await api("/api/operacoes/")).operacoes); } catch (_) {}
+}
+for (const b of document.querySelectorAll("[data-pasta]")) {
+  b.addEventListener("click", () => {
+    pasta = b.dataset.pasta; uidAtual = null;
+    document.querySelectorAll("[data-pasta]").forEach((x) => x.setAttribute("aria-selected", x === b));
+    document.getElementById("leitura").replaceChildren(h("p", {class: "vazio"},
+        "Selecione uma mensagem para ler."));
+    carregarLista();
+  });
+}
+document.getElementById("conta").addEventListener("change", () => { uidAtual = null; carregarLista(); });
+document.getElementById("btn-atualizar").addEventListener("click", carregarLista);
+const nova = document.getElementById("btn-nova");
+if (nova) nova.addEventListener("click",
+    () => { abrirComposicao(); document.getElementById("em_resposta").value = ""; });
+const fechar = document.getElementById("btn-cancelar");
+if (fechar) fechar.addEventListener("click", () => { document.getElementById("compor").hidden = true; });
+carregarLista(); operacoes();
+</script>
+{% endif %}
+{% endblock %}

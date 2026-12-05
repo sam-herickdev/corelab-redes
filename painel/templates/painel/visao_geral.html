@@ -1,0 +1,160 @@
+{% extends "painel/base.html" %}
+{% load static %}
+{% block titulo %}Visão geral{% endblock %}
+{% block conteudo %}
+<div class="linha">
+  <div>
+    <h2>Visão geral do servidor</h2>
+    <div id="status" class="status" role="status">Aguardando a primeira coleta…</div>
+  </div>
+  <button id="atualizar" class="btn sec">Atualizar</button>
+  <a class="btn" href="{% url 'servicos' %}">Ver detalhes</a>
+</div>
+<section class="cartoes" aria-label="Indicadores do servidor">
+  <div class="card"><h3>CPU</h3><div class="valor" id="v-cpu">—</div><progress id="p-cpu" max="100"
+    value="0"></progress></div>
+  <div class="card"><h3>Memória</h3><div class="valor" id="v-mem">—</div><progress id="p-mem" max="100"
+    value="0"></progress><small id="d-mem"></small></div>
+  <div class="card"><h3>Disco</h3><div id="v-disco">—</div></div>
+  <div class="card"><h3>Uptime</h3><div class="valor" id="v-up">—</div><small id="d-up"></small></div>
+</section>
+<section class="grade-2">
+  <div class="card"><h3>CPU e memória · últimos 15 min</h3><div class="grafico"><canvas id="g-cpu"></canvas>
+    </div></div>
+  <div class="card"><h3>Latência HTTP · últimos 15 min</h3>
+    <div class="valor" id="v-http">—</div><small id="d-http"></small>
+    <div class="grafico" style="height:170px"><canvas id="g-http"></canvas></div></div>
+</section>
+<section class="card">
+  <div class="abas" role="tablist" aria-label="Filtrar serviços">
+    <button role="tab" data-aba="todos" aria-selected="true">Todos</button>
+    <button role="tab" data-aba="http" aria-selected="false">HTTP</button>
+    <button role="tab" data-aba="ftp" aria-selected="false">FTP</button>
+    <button role="tab" data-aba="email" aria-selected="false">E-mail</button>
+    <button role="tab" data-aba="ssh" aria-selected="false">SSH</button>
+  </div>
+  <div class="rolagem"><table>
+    <thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th></tr></thead>
+    <tbody id="servicos"></tbody>
+  </table></div>
+</section>
+<section class="card" style="margin-top:12px">
+  <h3>Operações recentes da sessão</h3>
+  <ul class="ops" id="operacoes"></ul>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'painel/vendor/chart.umd.js' %}"></script>
+<script>
+let gCpu = null, gHttp = null, aba = "todos", ultimo = null, recebidoEm = 0;
+const intervaloMs = 5000;
+
+function criarGraficos() {
+  if (typeof Chart === "undefined") {
+    notificar("erro", "Chart.js local não encontrado (painel/static/painel/vendor/chart.umd.js).");
+    return;
+  }
+  const base = {animation: false, responsive: true, maintainAspectRatio: false,
+                interaction: {mode: "index", intersect: false}, plugins: {legend: {position: "bottom"}}};
+  gCpu = new Chart(document.getElementById("g-cpu"), {type: "line", data: {labels: [], datasets: [
+    {label: "CPU (%)", data: [], borderColor: "#175cd3", backgroundColor: "#175cd31a",
+     pointRadius: 0, tension: .25, fill: true},
+    {label: "Memória (%)", data: [], borderColor: "#17692f", pointRadius: 0, tension: .25}]},
+    options: {...base, scales: {y: {min: 0, max: 100, title: {display: true, text: "%"}}}}});
+  gHttp = new Chart(document.getElementById("g-http"), {type: "line", data: {labels: [], datasets: [
+    {label: "Duração HTTP (ms)", data: [], borderColor: "#8a5a00", pointRadius: 2, tension: .2}]},
+    options: {...base, scales: {y: {beginAtZero: true, title: {display: true, text: "ms"}}}}});
+}
+
+function desenharStatus() {
+  const el = document.getElementById("status");
+  if (!ultimo) return;
+  const c = ultimo.coleta, m = ultimo.metricas;
+  const idadeAtual = (c.idade_s ?? 0) + (Date.now() - recebidoEm) / 1000;
+  if (!m || c.desatualizado || idadeAtual > 3 * c.intervalo_s) {
+    el.className = "status aviso";
+    el.textContent = m ? "⚠ Dados desatualizados — última coleta às " + fmtHora(c.coletado_em)
+                         + " (há " + idade(idadeAtual) + ")" :
+                             "⚠ Aguardando a primeira coleta do servidor…";
+  } else {
+    el.className = "status ok";
+    el.textContent = "● Conectado · atualizado há " + idade(idadeAtual) + " · intervalo de " +
+        c.intervalo_s + " s";
+  }
+}
+
+function desenharServicos(d) {
+  const corpo = document.getElementById("servicos");
+  corpo.replaceChildren();
+  for (const s of d.servicos.filter((x) => aba === "todos" || x.aba === aba)) {
+    const t = s.teste || {};
+    const teste = t.ok ? "✔ " + t.ms + " ms" : "✖ " + (t.erro || "banner inesperado");
+    corpo.append(h("tr", {},
+      h("td", {}, h("strong", {}, s.rotulo), h("br"), h("small", {}, s.unidade)),
+      h("td", {}, selo(s.estado), h("br"), h("small", {}, s.detalhe)),
+      h("td", {}, s.porta),
+      h("td", {}, teste, h("br"), h("small", {}, "há " + idade(d.agora - s.teste_em) + " · " + (t.banner ||
+          "")))));
+  }
+}
+
+function desenhar(d) {
+  ultimo = d; recebidoEm = Date.now();
+  const m = d.metricas;
+  if (m) {
+    document.getElementById("v-cpu").textContent = m.cpu_pct.toFixed(0) + " %";
+    document.getElementById("p-cpu").value = m.cpu_pct;
+    document.getElementById("v-mem").textContent = fmtBytes(m.mem.usada) + " / " + fmtBytes(m.mem.total);
+    document.getElementById("p-mem").value = m.mem.pct;
+    document.getElementById("d-mem").textContent = m.mem.pct + " % em uso (total − disponível)";
+    const caixa = document.getElementById("v-disco");
+    caixa.replaceChildren();
+    for (const dk of m.discos) {
+      caixa.append(h("div", {}, h("strong", {}, dk.rotulo + ": "),
+        dk.erro ? "indisponível" : fmtBytes(dk.usado) + " / " + fmtBytes(dk.total) + " (" + dk.pct + " %)",
+        h("br"), h("small", {}, dk.erro ? dk.caminho : dk.dispositivo + " · " + dk.tipo +
+            " · montado em " + dk.montagem),
+        h("progress", {max: 100, value: dk.pct || 0, "aria-label": dk.rotulo})));
+    }
+    document.getElementById("v-up").textContent = fmtDur(m.uptime_s);
+    document.getElementById("d-up").textContent = d.servidor.nome + " · " + d.servidor.ip + " · carga " +
+        m.carga.join(" ");
+  }
+  if (d.http) {
+    const ok = d.http.codigo === 200;
+    document.getElementById("v-http").textContent = d.http.duracao_ms + " ms";
+    document.getElementById("d-http").textContent = (d.http.codigo ? "HTTP " + d.http.codigo : "erro: " +
+        d.http.erro)
+      + (ok ? " ✔" : " ✖") + " · " + fmtHora(d.http.instante) + " · " + d.http.ponto;
+  }
+  desenharServicos(d);
+  renderOperacoes(document.getElementById("operacoes"), d.operacoes);
+  desenharStatus();
+  try {   // um problema no gráfico não pode derrubar o restante do painel
+    if (gCpu && gHttp) {
+      gCpu.data.labels = d.historico.cpu.map((p) => fmtHora(p[0]));
+      gCpu.data.datasets[0].data = d.historico.cpu.map((p) => p[1]);
+      gCpu.data.datasets[1].data = d.historico.mem.map((p) => p[1]);
+      gCpu.update("none");
+      gHttp.data.labels = d.historico.http.map((p) => fmtHora(p[0]));
+      gHttp.data.datasets[0].data = d.historico.http.map((p) => p[1]);
+      gHttp.update("none");
+    }
+  } catch (e) { console.error("falha ao atualizar os gráficos", e); }
+}
+
+async function atualizar() { desenhar(await api("/api/visao-geral/")); }
+
+document.getElementById("atualizar").addEventListener("click", () => atualizar().catch(() => {}));
+for (const b of document.querySelectorAll("[data-aba]")) {
+  b.addEventListener("click", () => {
+    aba = b.dataset.aba;
+    document.querySelectorAll("[data-aba]").forEach((x) => x.setAttribute("aria-selected", x === b));
+    if (ultimo) desenharServicos(ultimo);
+  });
+}
+criarGraficos();
+sondar(atualizar, intervaloMs);
+setInterval(desenharStatus, 1000);   // mantém "atualizado há N s" correto, mesmo sem resposta
+</script>
+{% endblock %}

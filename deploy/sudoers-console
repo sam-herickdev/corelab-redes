@@ -1,0 +1,2 @@
+# Conta técnica do Console N2: pode executar SOMENTE o wrapper do hostname, como root
+consolesvc ALL=(root) NOPASSWD: /usr/local/sbin/console-hostname

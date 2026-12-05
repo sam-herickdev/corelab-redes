@@ -1,0 +1,130 @@
+{% extends "painel/base.html" %}
+{% block titulo %}Acesso SSH{% endblock %}
+{% block conteudo %}
+<h2>Acesso SSH · {{ servidor.nome }} · {{ servidor.ip }}</h2>
+<section class="card">
+  <h3>Identificação do usuário remoto e do servidor</h3>
+  <button id="btn-id" class="btn sec">Identificar por SSH</button>
+  <table id="identidade" hidden><tbody></tbody></table>
+</section>
+<section class="card" style="margin-top:12px">
+  <h3>Nome estático do servidor (hostname)</h3>
+  <p>Atual: <strong id="h-atual">—</strong> · arquivo /etc/hostname: <strong id="h-arquivo">—</strong></p>
+  <div id="pendente" class="alerta aviso" role="status" hidden></div>
+  {% if pode.hostname %}
+  <form id="form-host" novalidate>
+    <label for="nome">Novo nome temporário</label>
+    <input type="text" id="nome" maxlength="63" placeholder="servidor-n2-teste" autocomplete="off">
+    <p class="campo-erro" id="erro-nome" role="alert"></p>
+    <button class="btn" type="submit">Alterar…</button>
+    <button class="btn sec" type="button" id="btn-restaurar" disabled>Restaurar nome original</button>
+  </form>
+  {% else %}
+  <p class="alerta aviso">Seu perfil ({{ papel }}) permite apenas consultar o nome do servidor.</p>
+  {% endif %}
+  <div id="resultado-host" role="status"></div>
+</section>
+<section class="card" style="margin-top:12px">
+  <h3>Últimas alterações</h3>
+  <table><thead><tr><th>Original</th><th>Temporário</th><th>Alterado em</th><th>Restaurado em</th></tr>
+    </thead>
+  <tbody id="historico"></tbody></table>
+</section>
+<section class="card" style="margin-top:12px"><h3>Operações recentes da sessão</h3><ul class="ops"
+  id="operacoes"></ul></section>
+<dialog id="confirmar" aria-labelledby="conf-titulo">
+  <h3 id="conf-titulo">Confirmar alteração</h3>
+  <p id="conf-texto"></p>
+  <form method="dialog"><button class="btn sec" value="nao">Cancelar</button> <button class="btn"
+    value="sim">Confirmar</button></form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+const NOME_OK = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$/;
+let atual = "";
+async function carregar() {
+  try {
+    const d = await api("/api/ssh/hostname/");
+    atual = d.estatico;
+    document.getElementById("h-atual").textContent = d.estatico;
+    document.getElementById("h-arquivo").textContent = d.arquivo;
+    const pend = document.getElementById("pendente"), restaurar = document.getElementById("btn-restaurar");
+    pend.hidden = !d.pendente;
+    if (d.pendente) pend.textContent = "Alteração pendente: o original \"" + d.pendente.original +
+      "\" foi guardado e pode ser restaurado (alterado em " + fmtData(d.pendente.criado_em) + ").";
+    if (restaurar) restaurar.disabled = !d.pendente;
+    const corpo = document.getElementById("historico");
+    corpo.replaceChildren();
+    if (!d.historico.length) corpo.append(h("tr", {}, h("td", {colspan: 4, class: "vazio"},
+        "Sem alterações registradas.")));
+    for (const x of d.historico) corpo.append(h("tr", {}, h("td", {}, x.original), h("td", {},
+        x.alterado_para),
+      h("td", {}, fmtData(x.criado_em)), h("td", {}, x.restaurado_em ? fmtData(x.restaurado_em) :
+          "pendente")));
+  } catch (e) { notificar("erro", e.message); }
+}
+async function operacoes() {
+  try { renderOperacoes(document.getElementById("operacoes"),
+      (await api("/api/operacoes/")).operacoes); } catch (_) {}
+}
+function mostrar(r, titulo) {
+  document.getElementById("resultado-host").replaceChildren(h("div", {class: "alerta ok"},
+    h("strong", {}, titulo), h("br"), "Valor anterior: ", h("code", {}, r.anterior), " → valor atual: ",
+    h("code", {}, r.atual), " ✔ confirmado (hostnamectl --static e /etc/hostname: ", h("code", {},
+        r.arquivo), ")"));
+}
+document.getElementById("btn-id").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/ssh/identificar/"), s = r.saida, t = document.getElementById("identidade");
+    const linha = (k, v) => h("tr", {}, h("th", {}, k), h("td", {}, v));
+    t.hidden = false;
+    t.querySelector("tbody").replaceChildren(
+      linha("Usuário remoto (SSH)", s.usuario), linha("Servidor (hostname)", s.servidor),
+      linha("Nome estático", s.hostname_estatico), linha("Sistema", s.sistema), linha("Kernel", s.kernel),
+      linha("Endereço", r.servidor.host), linha("Chave do servidor", r.servidor.algoritmo + " " +
+          r.servidor.impressao_digital),
+      linha("Verificação", "✔ chave conferida no known_hosts do console"));
+    notificar("ok", "Servidor identificado por SSH.");
+  } catch (e) { notificar("erro", e.message); }
+  operacoes();
+});
+const form = document.getElementById("form-host");
+if (form) {
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const nome = document.getElementById("nome").value.trim().toLowerCase();
+    if (!NOME_OK.test(nome) || nome.includes("..")) {
+      mostrarErroCampo("erro-nome",
+          "Use 1 a 63 caracteres: letras, números, ponto e hífen (sem símbolo no início/fim).");
+      return;
+    }
+    mostrarErroCampo("erro-nome", "");
+    document.getElementById("conf-texto").textContent = "Alterar o nome estático do Debian de \"" + atual +
+        "\" para \"" + nome + "\"?";
+    const dlg = document.getElementById("confirmar");
+    dlg.returnValue = "";
+    dlg.addEventListener("close", async () => {
+      if (dlg.returnValue !== "sim") return;
+      try {
+        const r = await post("/api/ssh/hostname/alterar/", {nome});
+        mostrar(r, "Nome alterado");
+        notificar("ok", "Hostname alterado para " + r.atual + ".");
+        document.getElementById("nome").value = "";
+      } catch (e) { mostrarErroCampo("erro-nome", e.message); notificar("erro", e.message); }
+      carregar(); operacoes();
+    }, {once: true});
+    dlg.showModal();
+  });
+  document.getElementById("btn-restaurar").addEventListener("click", async () => {
+    try {
+      const r = await post("/api/ssh/hostname/restaurar/", {});
+      mostrar(r, "Nome original restaurado");
+      notificar("ok", "Hostname restaurado para " + r.atual + ".");
+    } catch (e) { notificar("erro", e.message); }
+    carregar(); operacoes();
+  });
+}
+carregar(); operacoes();
+</script>
+{% endblock %}

@@ -1,0 +1,32 @@
+#!/bin/bash
+# /usr/local/sbin/console-gateway
+# Comando FORÇADO da conta consolesvc (ForceCommand no sshd). Só aceita as
+# operações abaixo; qualquer outra coisa é recusada. Roda SEM privilégios.
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+original="${SSH_ORIGINAL_COMMAND:-}"
+case "$original" in *$'\n'*) echo "comando invalido" >&2; exit 2;; esac
+read -r operacao argumento sobra <<<"$original"
+case "$operacao" in
+  identificar)
+    echo "usuario=$(id -un)"
+    echo "servidor=$(hostname)"
+    echo "hostname_estatico=$(hostnamectl --static)"
+    echo "sistema=$(. /etc/os-release; echo "$PRETTY_NAME")"
+    echo "kernel=$(uname -r)"
+    ;;
+  hostname-ler)
+    echo "estatico=$(hostnamectl --static)"
+    echo "arquivo=$(cat /etc/hostname)"
+    ;;
+  hostname-definir)
+    if [ -z "${argumento:-}" ] || [ -n "${sobra:-}" ]; then
+      echo "uso: hostname-definir NOME" >&2
+      exit 2
+    fi
+    exec sudo -n /usr/local/sbin/console-hostname "$argumento"
+    ;;
+  *)
+    echo "operacao nao permitida" >&2
+    exit 126
+    ;;
+esac

@@ -1,0 +1,98 @@
+{% extends "painel/base.html" %}
+{% block titulo %}Serviços{% endblock %}
+{% block conteudo %}
+<h2>Serviços de {{ servidor.nome }} · {{ servidor.ip }}</h2>
+<p id="status" class="status" role="status">Aguardando a primeira coleta…</p>
+<div class="abas" role="tablist" aria-label="Protocolos">
+  <button role="tab" data-aba="http" aria-selected="true">HTTP</button>
+  <button role="tab" data-aba="ftp" aria-selected="false">FTP</button>
+  <button role="tab" data-aba="email" aria-selected="false">E-mail</button>
+  <button role="tab" data-aba="ssh" aria-selected="false">SSH</button>
+</div>
+<section class="card" data-painel="http">
+  <h3>Apache · HTTP</h3>
+  <div class="rolagem"><table><thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th>
+    </tr></thead>
+    <tbody data-tabela="http"></tbody></table></div>
+  <h3 style="margin-top:14px">Teste HTTP sob demanda</h3>
+  <button id="btn-http" class="btn">Testar agora</button>
+  <a class="btn sec" href="{{ url_site }}" target="_blank" rel="noopener">Abrir o site</a>
+  <a class="btn sec" href="{{ url_arquivos }}" target="_blank" rel="noopener">Arquivos publicados</a>
+  <p id="res-http" class="mudo" role="status">Nenhum teste executado nesta página.</p>
+</section>
+<section class="card" data-painel="ftp" hidden>
+  <h3>vsftpd · FTP</h3>
+  <div class="rolagem"><table><thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th>
+    </tr></thead>
+    <tbody data-tabela="ftp"></tbody></table></div>
+  <p><a class="btn" href="{% url 'arquivos' %}">Ir para Arquivos</a></p>
+</section>
+<section class="card" data-painel="email" hidden>
+  <h3>Postfix (SMTP) e Dovecot (IMAP)</h3>
+  <div class="rolagem"><table><thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th>
+    </tr></thead>
+    <tbody data-tabela="email"></tbody></table></div>
+  <p class="mudo">Estado "ativo" não substitui o teste de protocolo: confira também o banner.</p>
+  <p><a class="btn" href="{% url 'email' %}">Ir para E-mail</a></p>
+</section>
+<section class="card" data-painel="ssh" hidden>
+  <h3>OpenSSH · SSH</h3>
+  <div class="rolagem"><table><thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th>
+    </tr></thead>
+    <tbody data-tabela="ssh"></tbody></table></div>
+  <p><a class="btn" href="{% url 'ssh' %}">Ir para Acesso SSH</a></p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+let ultimo = null, recebidoEm = 0;
+function linhas(d, aba) {
+  const corpo = document.querySelector('[data-tabela="' + aba + '"]');
+  corpo.replaceChildren();
+  for (const s of d.servicos.filter((x) => x.aba === aba)) {
+    const t = s.teste || {};
+    corpo.append(h("tr", {},
+      h("td", {}, h("strong", {}, s.rotulo), h("br"), h("small", {}, s.unidade)),
+      h("td", {}, selo(s.estado), h("br"), h("small", {}, s.detalhe)),
+      h("td", {}, s.porta),
+      h("td", {}, t.ok ? "✔ " + t.ms + " ms" : "✖ " + (t.erro || "banner inesperado"),
+        h("br"), h("small", {}, "há " + idade(d.agora - s.teste_em) + " · " + (t.banner || "")))));
+  }
+}
+function status() {
+  const el = document.getElementById("status");
+  if (!ultimo || !ultimo.metricas) return;
+  const c = ultimo.coleta, idadeAtual = c.idade_s + (Date.now() - recebidoEm) / 1000;
+  const velho = c.desatualizado || idadeAtual > 3 * c.intervalo_s;
+  el.className = "status " + (velho ? "aviso" : "ok");
+  el.textContent = velho ? "⚠ Dados desatualizados — última coleta às " + fmtHora(c.coletado_em)
+                         : "● Atualizado há " + idade(idadeAtual) + " · " + fmtHora(c.coletado_em);
+}
+async function atualizar() {
+  ultimo = await api("/api/visao-geral/"); recebidoEm = Date.now();
+  for (const a of ["http", "ftp", "email", "ssh"]) linhas(ultimo, a);
+  status();
+}
+for (const b of document.querySelectorAll("[data-aba]")) {
+  b.addEventListener("click", () => {
+    document.querySelectorAll("[data-aba]").forEach((x) => x.setAttribute("aria-selected", x === b));
+    document.querySelectorAll("[data-painel]").forEach((p) => {
+      p.hidden = p.dataset.painel !== b.dataset.aba;
+    });
+  });
+}
+document.getElementById("btn-http").addEventListener("click", async () => {
+  const alvo = document.getElementById("res-http");
+  alvo.textContent = "Testando…";
+  try {
+    const r = await api("/api/http/testar/");
+    alvo.textContent = (r.codigo ? "HTTP " + r.codigo : "erro: " + r.erro) + " · " + r.duracao_ms
+      + " ms · " + fmtData(r.instante) + " · medido em: " + r.ponto;
+    notificar(r.codigo === 200 ? "ok" : "aviso", "Teste HTTP: " + (r.codigo || r.erro) + " em " +
+        r.duracao_ms + " ms");
+  } catch (e) { alvo.textContent = "Falha no teste: " + e.message; notificar("erro", e.message); }
+});
+sondar(atualizar, 5000);
+setInterval(status, 1000);
+</script>
+{% endblock %}

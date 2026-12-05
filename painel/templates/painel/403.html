@@ -1,0 +1,10 @@
+{% extends "painel/base.html" %}
+{% block titulo %}Acesso negado{% endblock %}
+{% block conteudo %}
+<h2>Acesso negado</h2>
+<div class="alerta erro" role="alert">
+  Seu perfil ({{ papel|default:"sem perfil" }}) não permite acessar este recurso.
+  Peça ao administrador para ajustar o perfil ou as permissões.
+</div>
+<p><a class="btn sec" href="{% url 'visao-geral' %}">Voltar à visão geral</a></p>
+{% endblock %}

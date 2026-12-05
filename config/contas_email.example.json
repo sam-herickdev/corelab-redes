@@ -1,0 +1,4 @@
+{
+  "aluno":   {"endereco": "aluno@empresa.test",   "login": "aluno",   "senha": "senha-da-caixa"},
+  "suporte": {"endereco": "suporte@empresa.test", "login": "suporte", "senha": "senha-da-caixa"}
+}

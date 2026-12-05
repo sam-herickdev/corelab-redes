@@ -1,0 +1,7 @@
+#!/bin/bash
+# Executa o manage.py com o ambiente de produção. Use como usuário "console":
+#   sudo -u console /opt/console/app/bin/manage <comando>
+set -a
+. /etc/console/console.env
+set +a
+exec /opt/console/venv/bin/python /opt/console/app/manage.py "$@"

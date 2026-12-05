@@ -1,0 +1,23 @@
+[Unit]
+Description=Console integrado de servicos (Redes II - N2)
+After=network-online.target apache2.service
+Wants=network-online.target
+
+[Service]
+User=console
+Group=console
+SupplementaryGroups=adm systemd-journal
+WorkingDirectory=/opt/console/app
+EnvironmentFile=/etc/console/console.env
+ExecStart=/opt/console/venv/bin/gunicorn console.wsgi:application \
+    --bind 192.168.100.10:8000 --workers 1 --threads 8 --timeout 60 \
+    --access-logfile - --error-logfile -
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

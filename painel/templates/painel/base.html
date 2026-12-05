@@ -1,0 +1,46 @@
+{% load static %}<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block titulo %}Console{% endblock %} · Console N2</title>
+  <link rel="stylesheet" href="{% static 'painel/console.css' %}">
+</head>
+<body>
+<a class="pular" href="#conteudo">Ir para o conteúdo</a>
+<div class="app">
+  <nav class="menu" aria-label="Menu principal">
+    <div class="marca"><strong>IFCE</strong> · Console N2</div>
+    <a href="{% url 'visao-geral' %}" {% if pagina == 'visao-geral' %}aria-current="page"{% endif %}>Visão
+      geral</a>
+    <a href="{% url 'servicos' %}" {% if pagina == 'servicos' %}aria-current="page"{% endif %}>Serviços</a>
+    <a href="{% url 'arquivos' %}" {% if pagina == 'arquivos' %}aria-current="page"{% endif %}>Arquivos</a>
+    <a href="{% url 'email' %}" {% if pagina == 'email' %}aria-current="page"{% endif %}>E-mail</a>
+    <a href="{% url 'ssh' %}" {% if pagina == 'ssh' %}aria-current="page"{% endif %}>Acesso SSH</a>
+    <a href="{% url 'logs' %}" {% if pagina == 'logs' %}aria-current="page"{% endif %}>Logs técnicos</a>
+    <span class="desativado" aria-disabled="true">Auditoria <em>Parte 2</em></span>
+    <span class="desativado" aria-disabled="true">Novos serviços <em>Parte 2</em></span>
+  </nav>
+  <header class="topo">
+    <div><h1 class="titulo-app">Console integrado de serviços</h1><span class="etiqueta">N2 · Parte 1</span>
+      </div>
+    <div class="topo-dir">
+      <span class="pilula" title="Servidor selecionado">Servidor: {{ servidor.nome }} ·
+        {{ servidor.ip }}</span>
+      <span class="pilula" title="Usuário e perfil">{{ request.user.username }} ·
+        {{ papel|default:"sem perfil" }}</span>
+      <form method="post" action="{% url 'sair' %}">{% csrf_token %}<button
+        class="btn sec pequeno">Sair</button></form>
+    </div>
+  </header>
+  <div class="conteudo-wrap">
+    <div id="faixa" class="faixa" role="alert" hidden></div>
+    <main id="conteudo" class="conteudo">{% block conteudo %}{% endblock %}</main>
+  </div>
+</div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="{% static 'painel/console.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
