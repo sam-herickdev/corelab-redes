@@ -1,0 +1,353 @@
+{% extends "painel/base.html" %}
+{% block titulo %}DHCPv4 (Kea){% endblock %}
+{% block conteudo %}
+<div class="linha">
+  <div>
+    <h2>DHCPv4 gerenciado (Kea) · {{ servidor.nome }}</h2>
+    <p class="mudo">Status do serviço <code>kea-dhcp4-server</code>: <span id="dhcp-status">Carregando…</span></p>
+  </div>
+  <button id="btn-recarregar" class="btn sec" type="button">Atualizar</button>
+</div>
+
+{% if papel == 'administrador' or papel == 'operador' %}
+<section class="card" style="margin-bottom:12px">
+  <div class="linha">
+    <h3>Ciclo de vida do Kea DHCPv4 (<code>kea-dhcp4-server</code>)</h3>
+    <div>
+      <button class="btn pequeno" type="button" data-ciclo-acao="iniciar">Iniciar Kea</button>
+      <button class="btn sec pequeno" type="button" data-ciclo-acao="reiniciar">Reiniciar Kea</button>
+      <button class="btn sec pequeno" type="button" data-ciclo-acao="parar">Parar Kea</button>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="card" id="painel-tarefa" hidden aria-live="polite" style="margin-bottom:12px">
+  <div class="linha">
+    <div>
+      <strong>Acompanhamento da tarefa:</strong>
+      <code id="tarefa-id">—</code> · <span id="tarefa-desc">—</span>
+    </div>
+    <span id="tarefa-estado"></span>
+  </div>
+  <p id="tarefa-msg" class="mudo" style="margin:6px 0 0"></p>
+</section>
+
+<section class="card" style="margin-bottom:12px">
+  <h3>Parâmetros da rede interna</h3>
+  <p class="campo-erro" id="erro-dhcp" role="alert"></p>
+  <div class="rolagem">
+    <table>
+      <tbody>
+        <tr><th>Interface de escuta</th><td id="cfg-ifaces">—</td><th>Sub-rede</th><td id="cfg-subnet">—</td></tr>
+        <tr><th>Faixa dinâmica (pools)</th><td id="cfg-pools">—</td><th>DNS entregue</th><td id="cfg-dns">—</td></tr>
+        <tr><th>Domínio</th><td id="cfg-dominio">—</td><th>Gateway (routers)</th><td id="cfg-gw">—</td></tr>
+        <tr><th>Validade (lease)</th><td id="cfg-lt">—</td><th>Arquivo</th><td id="cfg-arq">—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="mudo" style="margin-top:8px">
+    O Kea escuta exclusivamente na rede interna <code>lab</code> (<code>enp0s8</code>) e não anuncia o Debian como gateway.
+    Nota: excluir uma reserva não revoga imediatamente uma concessão ativa; a mudança efetiva-se na próxima renovação do cliente.
+  </p>
+</section>
+
+<div class="abas" role="tablist" aria-label="Visões DHCP">
+  <button role="tab" data-aba="concessoes" aria-selected="true">Concessões (Leases)</button>
+  <button role="tab" data-aba="reservas" aria-selected="false">Reservas</button>
+</div>
+
+<section class="card" data-painel="concessoes">
+  <h3>Concessões registradas (<code>kea-leases4.csv</code>)</h3>
+  <div class="rolagem">
+    <table>
+      <thead>
+        <tr>
+          <th>IP</th>
+          <th>MAC</th>
+          <th>Hostname</th>
+          <th>Origem</th>
+          <th>Estado</th>
+          <th>Expira em</th>
+        </tr>
+      </thead>
+      <tbody id="lista-concessoes"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" data-painel="reservas" hidden>
+  <h3>Reservas estáticas por MAC</h3>
+  <div class="rolagem">
+    <table>
+      <thead>
+        <tr>
+          <th>MAC</th>
+          <th>IP reservado</th>
+          <th>Hostname</th>
+          {% if papel == 'administrador' %}<th>Ações</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody id="lista-reservas"></tbody>
+    </table>
+  </div>
+
+  {% if papel == 'administrador' %}
+  <div style="margin-top:16px">
+    <h3>Adicionar reserva</h3>
+    <form id="form-reserva" novalidate>
+      <div class="linha">
+        <div>
+          <label for="r-mac">Endereço MAC</label>
+          <input type="text" id="r-mac" maxlength="17" autocomplete="off" placeholder="08:00:27:xx:xx:xx" required>
+        </div>
+        <div>
+          <label for="r-ip">IP na sub-rede 192.168.100.0/24</label>
+          <input type="text" id="r-ip" maxlength="15" autocomplete="off" placeholder="192.168.100.20" required>
+        </div>
+        <div>
+          <label for="r-host">Hostname (opcional)</label>
+          <input type="text" id="r-host" maxlength="63" autocomplete="off" placeholder="ubuntu">
+        </div>
+      </div>
+      <p class="campo-erro" id="erro-form" role="alert"></p>
+      <button class="btn" type="submit" id="btn-add">Adicionar reserva</button>
+    </form>
+  </div>
+
+  <div style="margin-top:16px">
+    <h3>Backups e restauração (<code>kea-dhcp4.conf</code>)</h3>
+    <div class="linha">
+      <div>
+        <label for="dhcp-backup">Versões anteriores</label>
+        <select id="dhcp-backup"></select>
+      </div>
+      <button class="btn sec" type="button" id="btn-restaurar">Restaurar backup selecionado</button>
+    </div>
+  </div>
+  {% else %}
+  <p class="alerta aviso" style="margin-top:12px">Seu perfil ({{ papel }}) permite apenas consultar concessões e reservas.</p>
+  {% endif %}
+</section>
+
+<dialog id="dlg-confirmar" aria-labelledby="conf-titulo">
+  <h3 id="conf-titulo">Confirmar operação</h3>
+  <p id="conf-resumo"></p>
+  <p id="conf-consequencia" class="mudo"></p>
+  <form method="dialog">
+    <button class="btn sec" value="nao">Cancelar</button>
+    <button class="btn" value="sim">Confirmar</button>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+const SERVIDOR_NOME = "{{ servidor.nome|escapejs }} · {{ servidor.ip|escapejs }}";
+const EH_ADMIN = "{{ papel|escapejs }}" === "administrador";
+let tarefaTimer = null;
+
+function confirmar(titulo, resumo, consequencia) {
+  return new Promise((resolve) => {
+    const dlg = document.getElementById("dlg-confirmar");
+    document.getElementById("conf-titulo").textContent = titulo;
+    document.getElementById("conf-resumo").textContent = resumo;
+    document.getElementById("conf-consequencia").textContent = consequencia;
+    dlg.returnValue = "";
+    dlg.addEventListener("close", () => resolve(dlg.returnValue === "sim"), {once: true});
+    dlg.showModal();
+  });
+}
+
+function seloTarefa(estado) {
+  const mapa = {
+    solicitada: ["↻", "Solicitada", "info"],
+    em_execucao: ["↻", "Em execução", "info"],
+    concluida: ["✔", "Concluída", "ok"],
+    falha: ["✖", "Falha", "erro"],
+    resultado_desconhecido: ["?", "Resultado desconhecido", "aviso"]
+  };
+  const [simbolo, texto, cor] = mapa[estado] || ["?", estado, "aviso"];
+  return h("span", {class: "selo " + cor}, simbolo + " " + texto);
+}
+
+function acompanharTarefa(tarefa) {
+  const painel = document.getElementById("painel-tarefa");
+  painel.hidden = false;
+  document.getElementById("tarefa-id").textContent = tarefa.id;
+  document.getElementById("tarefa-desc").textContent = tarefa.servico + " · " + tarefa.acao;
+  document.getElementById("tarefa-estado").replaceChildren(seloTarefa(tarefa.estado));
+  document.getElementById("tarefa-msg").textContent = tarefa.mensagem || "Aguardando execução…";
+  if (tarefaTimer) clearTimeout(tarefaTimer);
+
+  const verificar = async () => {
+    try {
+      const t = await api("/api/tarefas/" + encodeURIComponent(tarefa.id) + "/", {polling: true});
+      document.getElementById("tarefa-estado").replaceChildren(seloTarefa(t.estado));
+      document.getElementById("tarefa-msg").textContent = t.mensagem || "";
+      if (t.estado === "solicitada" || t.estado === "em_execucao") {
+        tarefaTimer = setTimeout(verificar, 1200);
+        return;
+      }
+      if (t.estado === "concluida") notificar("ok", t.mensagem || "Tarefa DHCP concluída.");
+      else if (t.estado === "resultado_desconhecido") notificar("aviso", t.mensagem || "Resultado desconhecido.");
+      else notificar("erro", t.mensagem || "A tarefa falhou.");
+      carregar();
+    } catch (e) { notificar("erro", e.message); }
+  };
+  tarefaTimer = setTimeout(verificar, 800);
+}
+
+async function removerReserva(r) {
+  const ok = await confirmar(
+    "Confirmar remoção de reserva DHCP",
+    "Servidor: " + SERVIDOR_NOME + " | MAC: " + r.hw_address + " | IP: " + r.ip_address,
+    "A reserva será removida, o arquivo validado com kea-dhcp4 -t e o serviço recarregado (concessões ativas expiram na renovação)."
+  );
+  if (!ok) return;
+  try {
+    const resp = await postJson("/api/dhcp/reserva/remover/", {
+      hw_address: r.hw_address, ip_address: r.ip_address, confirmado: true
+    });
+    notificar("info", "Remoção de reserva DHCP enfileirada.");
+    acompanharTarefa(resp.tarefa);
+  } catch (e) { notificar("erro", e.message); }
+}
+
+async function carregar() {
+  mostrarErroCampo("erro-dhcp", "");
+  try {
+    const d = await api("/api/dhcp/");
+    const st = d.servico || {};
+    const mapaEst = {active: "ativo", inactive: "inativo", failed: "falha"};
+    document.getElementById("dhcp-status").replaceChildren(
+      selo(mapaEst[st.active_state] || "desconhecido"),
+      " ", h("small", {}, (st.active_state || "?") + " (" + (st.sub_state || "?") + ")"));
+
+    const cfg = d.config || {};
+    document.getElementById("cfg-ifaces").textContent = (cfg.interfaces || []).join(", ") || "—";
+    document.getElementById("cfg-subnet").textContent = cfg.subnet || "—";
+    document.getElementById("cfg-pools").textContent = (cfg.pools || []).join(", ") || "—";
+    document.getElementById("cfg-dns").textContent = cfg.dns || "—";
+    document.getElementById("cfg-dominio").textContent = cfg.dominio || "—";
+    document.getElementById("cfg-gw").textContent = cfg.gateway_anunciado || "Não anunciado (rede interna sem roteamento)";
+    document.getElementById("cfg-lt").textContent = cfg.valid_lifetime ? cfg.valid_lifetime + " s" : "—";
+    document.getElementById("cfg-arq").textContent = d.arquivo || "—";
+
+    const tbCon = document.getElementById("lista-concessoes");
+    tbCon.replaceChildren();
+    if (!d.concessoes || !d.concessoes.length) {
+      tbCon.append(h("tr", {}, h("td", {colspan: 6, class: "vazio"}, "Nenhuma concessão registrada ainda.")));
+    } else {
+      for (const c of d.concessoes) {
+        tbCon.append(h("tr", {},
+          h("td", {}, h("code", {}, c.ip_address)),
+          h("td", {}, h("code", {}, c.hw_address || "—")),
+          h("td", {}, c.hostname || "—"),
+          h("td", {}, h("span", {class: "selo " + (c.origem === "reserva" ? "info" : "neutro")},
+            c.origem === "reserva" ? "Reserva" : "Dinâmica")),
+          h("td", {}, selo(c.estado === "ativa" ? "ativo" : "inativo")),
+          h("td", {}, c.expira_em ? fmtData(c.expira_em) : "—")));
+      }
+    }
+
+    const tbRes = document.getElementById("lista-reservas");
+    tbRes.replaceChildren();
+    const cols = EH_ADMIN ? 4 : 3;
+    if (!d.reservas || !d.reservas.length) {
+      tbRes.append(h("tr", {}, h("td", {colspan: cols, class: "vazio"}, "Nenhuma reserva cadastrada.")));
+    } else {
+      for (const r of d.reservas) {
+        tbRes.append(h("tr", {},
+          h("td", {}, h("code", {}, r.hw_address)),
+          h("td", {}, h("code", {}, r.ip_address)),
+          h("td", {}, r.hostname || "—"),
+          EH_ADMIN ? h("td", {}, h("button", {class: "btn sec pequeno", onclick: () => removerReserva(r)}, "Remover")) : null));
+      }
+    }
+
+    if (EH_ADMIN) {
+      const selBkp = document.getElementById("dhcp-backup");
+      selBkp.replaceChildren();
+      if (!d.backups || !d.backups.length) {
+        selBkp.append(h("option", {value: ""}, "(nenhum backup registrado)"));
+      } else {
+        for (const b of d.backups) selBkp.append(h("option", {value: b}, b));
+      }
+    }
+  } catch (e) {
+    mostrarErroCampo("erro-dhcp", e.message);
+    notificar("erro", e.message);
+  }
+}
+
+for (const b of document.querySelectorAll("[data-aba]")) {
+  b.addEventListener("click", () => {
+    document.querySelectorAll("[data-aba]").forEach((x) => x.setAttribute("aria-selected", x === b));
+    document.querySelectorAll("[data-painel]").forEach((p) => {
+      p.hidden = p.dataset.painel !== b.dataset.aba;
+    });
+  });
+}
+
+for (const btn of document.querySelectorAll("[data-ciclo-acao]")) {
+  btn.addEventListener("click", async () => {
+    const acao = btn.dataset.cicloAcao;
+    const ok = await confirmar(
+      "Confirmar ação no Kea DHCPv4",
+      "Servidor: " + SERVIDOR_NOME + " | Serviço: kea-dhcp4-server | Ação: " + acao.toUpperCase(),
+      acao === "parar"
+        ? "Novos clientes e renovações DHCP na rede interna ficarão indisponíveis até o serviço ser iniciado."
+        : "O serviço Kea DHCPv4 será operado via agente local e verificado após a execução."
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/servicos/kea-dhcp4-server/acao/", {acao, confirmado: true});
+      notificar("info", "Tarefa enfileirada (kea-dhcp4-server · " + acao + ").");
+      acompanharTarefa(r.tarefa);
+    } catch (e) { notificar("erro", e.message); }
+  });
+}
+
+if (EH_ADMIN) {
+  document.getElementById("form-reserva").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    mostrarErroCampo("erro-form", "");
+    const hw_address = document.getElementById("r-mac").value.trim().toLowerCase();
+    const ip_address = document.getElementById("r-ip").value.trim();
+    const hostname = document.getElementById("r-host").value.trim().toLowerCase();
+    if (!hw_address || !ip_address) {
+      mostrarErroCampo("erro-form", "Preencha o endereço MAC e o IP.");
+      return;
+    }
+    try {
+      const r = await postJson("/api/dhcp/reserva/adicionar/", {hw_address, ip_address, hostname});
+      notificar("info", "Inclusão de reserva DHCP enfileirada.");
+      document.getElementById("form-reserva").reset();
+      acompanharTarefa(r.tarefa);
+    } catch (e) {
+      mostrarErroCampo("erro-form", e.message);
+      notificar("erro", e.message);
+    }
+  });
+
+  document.getElementById("btn-restaurar").addEventListener("click", async () => {
+    const backup = document.getElementById("dhcp-backup").value;
+    if (!backup) { notificar("aviso", "Selecione um backup para restaurar."); return; }
+    const ok = await confirmar(
+      "Confirmar restauração do Kea DHCPv4",
+      "Servidor: " + SERVIDOR_NOME + " | Backup: " + backup,
+      "O arquivo kea-dhcp4.conf será restaurado, validado com kea-dhcp4 -t e o serviço recarregado."
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/dhcp/restaurar/", {backup, confirmado: true});
+      notificar("info", "Restauração da configuração DHCP enfileirada.");
+      acompanharTarefa(r.tarefa);
+    } catch (e) { notificar("erro", e.message); }
+  });
+}
+
+document.getElementById("btn-recarregar").addEventListener("click", carregar);
+carregar();
+</script>
+{% endblock %}

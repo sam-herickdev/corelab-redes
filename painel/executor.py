@@ -246,8 +246,45 @@ def _registrar_handlers_padrao():
         registrar_handler("dns", "adicionar_registro", _handler_dns_adicionar)
     if ("dns", "remover_registro") not in _handlers:
         registrar_handler("dns", "remover_registro", _handler_dns_remover)
+    def _handler_dhcp_adicionar(tarefa):
+        p = tarefa.parametros
+        res = agente.dhcp_adicionar_reserva(
+            p.get("hw_address", ""), p.get("ip_address", ""), p.get("hostname", "")
+        )
+        metricas.atualizar_servicos_agora()
+        r = res.get("reserva", {})
+        return {
+            **res,
+            "mensagem": f"DHCP: reserva {r.get('hw_address')} → {r.get('ip_address')} adicionada (backup {res.get('backup')}).",
+        }
+
+    def _handler_dhcp_remover(tarefa):
+        p = tarefa.parametros
+        res = agente.dhcp_remover_reserva(p.get("hw_address", ""), p.get("ip_address", ""))
+        metricas.atualizar_servicos_agora()
+        rem = res.get("removida", {})
+        return {
+            **res,
+            "mensagem": f"DHCP: reserva {rem.get('hw_address')} ({rem.get('ip_address')}) removida (backup {res.get('backup')}).",
+        }
+
+    def _handler_dhcp_restaurar(tarefa):
+        p = tarefa.parametros
+        res = agente.dhcp_restaurar(p.get("backup", ""))
+        metricas.atualizar_servicos_agora()
+        return {
+            **res,
+            "mensagem": f"DHCP: backup {res.get('backup')} restaurado com sucesso.",
+        }
+
     if ("dns", "restaurar_zona") not in _handlers:
         registrar_handler("dns", "restaurar_zona", _handler_dns_restaurar)
+    if ("dhcp", "adicionar_reserva") not in _handlers:
+        registrar_handler("dhcp", "adicionar_reserva", _handler_dhcp_adicionar)
+    if ("dhcp", "remover_reserva") not in _handlers:
+        registrar_handler("dhcp", "remover_reserva", _handler_dhcp_remover)
+    if ("dhcp", "restaurar") not in _handlers:
+        registrar_handler("dhcp", "restaurar", _handler_dhcp_restaurar)
 
 
 def iniciar_executor():

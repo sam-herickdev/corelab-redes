@@ -14,7 +14,7 @@ from .erros import ErroConsole
 log = logging.getLogger("painel.agente")
 TIMEOUT_PADRAO = 20
 
-SERVICOS_CICLO = ("apache2", "vsftpd", "postfix", "dovecot", "ssh", "named")
+SERVICOS_CICLO = ("apache2", "vsftpd", "postfix", "dovecot", "ssh", "named", "kea-dhcp4-server")
 ACOES_CICLO = {
     "iniciar": "start",
     "parar": "stop",
@@ -146,3 +146,29 @@ def dns_restaurar_zona(zona, backup):
     if not backup or "/" in backup or "\\" in backup or ".." in backup:
         raise ErroConsole("Nome de backup inválido.", "backup_invalido")
     return _requisicao("POST", "/dns/restaurar", {"zona": zona, "backup": backup}, timeout=30)
+
+
+def dhcp_estado():
+    return _requisicao("GET", "/dhcp/estado", timeout=10)
+
+
+def dhcp_adicionar_reserva(hw_address, ip_address, hostname=""):
+    payload = {"hw_address": hw_address, "ip_address": ip_address}
+    if hostname:
+        payload["hostname"] = hostname
+    return _requisicao("POST", "/dhcp/reserva/adicionar", payload, timeout=30)
+
+
+def dhcp_remover_reserva(hw_address="", ip_address=""):
+    return _requisicao(
+        "POST",
+        "/dhcp/reserva/remover",
+        {"hw_address": hw_address, "ip_address": ip_address},
+        timeout=30,
+    )
+
+
+def dhcp_restaurar(backup):
+    if not backup or "/" in backup or "\\" in backup or ".." in backup:
+        raise ErroConsole("Nome de backup inválido.", "backup_invalido")
+    return _requisicao("POST", "/dhcp/restaurar", {"backup": backup}, timeout=30)

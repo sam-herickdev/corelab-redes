@@ -80,7 +80,12 @@ def _verificar_servicos(com_protocolo):
             "verificado_em": time.time(),
         }
         if com_protocolo or cfg["chave"] not in anteriores:
-            item["teste"] = servicos.teste_protocolo(settings.SERVIDOR["ip"], cfg["porta"], cfg["proto"])
+            item["teste"] = servicos.teste_protocolo(
+                settings.SERVIDOR["ip"],
+                cfg["porta"],
+                cfg["proto"],
+                servico_ativo=(item["estado"] == "ativo"),
+            )
             item["teste_em"] = time.time()
         else:
             item["teste"], item["teste_em"] = (

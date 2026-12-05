@@ -173,6 +173,11 @@ def pagina_dns(request):
 
 
 @exige()
+def pagina_dhcp(request):
+    return render(request, "painel/dhcp.html", {"pagina": "dhcp"})
+
+
+@exige()
 def pagina_logs(request):
     return render(request, "painel/logs.html", {"pagina": "logs", "fontes": logs.fontes()})
 
@@ -716,6 +721,99 @@ def api_dns_restaurar(request):
             servico="dns",
             acao="restaurar_zona",
             parametros={"zona": zona, "backup": backup},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+# --- DHCPv4 (Kea via agente + executor) --------------------------------------------------
+@exige()
+@require_GET
+def api_dhcp_estado(request):
+    try:
+        return JsonResponse(agente.dhcp_estado())
+    except ErroConsole as e:
+        return _erro(e)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_dhcp_adicionar_reserva(request):
+    dados = _ler_payload(request)
+    hw_address = (dados.get("hw_address") or "").strip().lower().replace("-", ":")
+    ip_address = (dados.get("ip_address") or "").strip()
+    hostname = (dados.get("hostname") or "").strip().lower()
+    if not hw_address or not ip_address:
+        return JsonResponse(
+            {"erro": "campos_obrigatorios", "mensagem": "Informe o endereço MAC e o IP da reserva."}, status=400
+        )
+    params = {"hw_address": hw_address, "ip_address": ip_address}
+    if hostname:
+        params["hostname"] = hostname
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="dhcp",
+            acao="adicionar_reserva",
+            parametros=params,
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_dhcp_remover_reserva(request):
+    dados = _ler_payload(request)
+    if dados.get("confirmado") not in (True, "true", "1", "sim"):
+        return JsonResponse(
+            {"erro": "confirmacao_obrigatoria", "mensagem": "Confirme explicitamente a remoção da reserva DHCP."},
+            status=400,
+        )
+    hw_address = (dados.get("hw_address") or "").strip().lower().replace("-", ":")
+    ip_address = (dados.get("ip_address") or "").strip()
+    if not hw_address and not ip_address:
+        return JsonResponse(
+            {"erro": "identificador_ausente", "mensagem": "Informe o MAC ou IP da reserva."}, status=400
+        )
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="dhcp",
+            acao="remover_reserva",
+            parametros={"hw_address": hw_address, "ip_address": ip_address},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_dhcp_restaurar(request):
+    dados = _ler_payload(request)
+    if dados.get("confirmado") not in (True, "true", "1", "sim"):
+        return JsonResponse(
+            {"erro": "confirmacao_obrigatoria", "mensagem": "Confirme explicitamente a restauração do DHCP."},
+            status=400,
+        )
+    backup = (dados.get("backup") or "").strip()
+    if not backup or "/" in backup or "\\" in backup or ".." in backup:
+        return JsonResponse({"erro": "backup_invalido", "mensagem": "Nome de backup inválido."}, status=400)
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="dhcp",
+            acao="restaurar",
+            parametros={"backup": backup},
             chave_idempotencia=(dados.get("chave_idempotencia") or ""),
         )
     except ErroConsole as e:

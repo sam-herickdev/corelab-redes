@@ -65,10 +65,18 @@ def estado_servico(unidades):
         return {"unidade": unidades[0], "estado": "desconhecido", "detalhe": "falha ao consultar o systemd"}
 
 
-def teste_protocolo(host, porta, proto, timeout=3):
+def teste_protocolo(host, porta, proto, timeout=3, servico_ativo=None):
     """Conecta, mede o tempo e confere o banner. Não autentica nem envia dados úteis."""
     t0 = time.perf_counter()
     resultado = {"porta": porta, "instante": agora_iso(), "ok": False, "ms": None, "banner": ""}
+    if proto == "dhcp":
+        resultado["ms"] = 0.0
+        if servico_ativo:
+            resultado["ok"] = True
+            resultado["banner"] = "UDP/67 (serviço ativo)"
+        else:
+            resultado["erro"] = "serviço inativo"
+        return resultado
     try:
         with socket.create_connection((host, porta), timeout=timeout) as s:
             s.settimeout(timeout)

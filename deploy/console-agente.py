@@ -5,6 +5,7 @@ Escuta exclusivamente em 127.0.0.1 e exige Bearer token em tempo constante.
 Nunca utiliza shell=True; toda operação passa por allowlists estritas.
 """
 
+import csv
 from datetime import datetime, timezone
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from urllib.parse import parse_qs, urlparse
 
 HOST = os.environ.get("AGENTE_HOST", "127.0.0.1")
@@ -22,9 +24,16 @@ PORT = int(os.environ.get("AGENTE_PORT", "8765"))
 TOKEN = os.environ.get("AGENTE_TOKEN", "").strip()
 BACKUP_ROOT = os.environ.get("AGENTE_BACKUP_DIR", "/var/backups/console-configs")
 
-SERVICOS_PERMITIDOS = {"apache2", "vsftpd", "postfix", "dovecot", "ssh", "named"}
+SERVICOS_PERMITIDOS = {"apache2", "vsftpd", "postfix", "dovecot", "ssh", "named", "kea-dhcp4-server"}
 ACOES_PERMITIDAS = {"start", "stop", "restart"}
 NOME_BACKUP_VALIDO = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
+
+KEA_CONF = "/etc/kea/kea-dhcp4.conf"
+KEA_LEASES = "/var/lib/kea/kea-leases4.csv"
+KEA_SUBNET = ipaddress.IPv4Network("192.168.100.0/24")
+KEA_IP_SERVIDOR = ipaddress.IPv4Address("192.168.100.10")
+MAC_VALIDO = re.compile(r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+HOSTNAME_DHCP = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 ZONAS_DNS = {
     "direta": {"nome": "empresa.test", "arquivo": "/etc/bind/zones/db.empresa.test"},
@@ -662,6 +671,284 @@ def _dns_restaurar_zona(dados):
     }
 
 
+def _carregar_kea_json():
+    if not os.path.isfile(KEA_CONF):
+        return None
+    with open(KEA_CONF, encoding="utf-8", errors="replace") as f:
+        return json.load(f)
+
+
+def _obter_subnet_kea(doc):
+    dhcp4 = doc.get("Dhcp4", {})
+    subnets = dhcp4.get("subnet4", [])
+    if not subnets or not isinstance(subnets, list):
+        raise RuntimeError("Nenhuma subnet4 encontrada em kea-dhcp4.conf.")
+    return dhcp4, subnets[0]
+
+
+def _ler_kea_leases(caminho_csv, reservas):
+    if not os.path.isfile(caminho_csv):
+        return []
+    ips_reservados = {r.get("ip-address", "").lower() for r in reservas}
+    macs_reservados = {r.get("hw-address", "").lower() for r in reservas}
+    ultimos = {}
+    with open(caminho_csv, encoding="utf-8", errors="replace", newline="") as f:
+        leitor = csv.DictReader(f)
+        for linha in leitor:
+            ip = (linha.get("address") or "").strip()
+            if ip:
+                ultimos[ip] = linha
+    agora = time.time()
+    saida = []
+    for ip, linha in sorted(ultimos.items()):
+        mac = (linha.get("hwaddr") or "").strip().lower()
+        hostname = (linha.get("hostname") or "").strip()
+        try:
+            valid_lt = int(linha.get("valid_lifetime") or 0)
+        except ValueError:
+            valid_lt = 0
+        try:
+            expire = int(linha.get("expire") or 0)
+        except ValueError:
+            expire = 0
+        try:
+            state = int(linha.get("state") or 0)
+        except ValueError:
+            state = 0
+        ativa = state == 0 and valid_lt > 0 and expire > agora
+        expira_em = (
+            datetime.fromtimestamp(expire, tz=timezone.utc).isoformat(timespec="seconds")
+            if expire > 0
+            else None
+        )
+        eh_reserva = (ip.lower() in ips_reservados) or (bool(mac) and mac in macs_reservados)
+        saida.append(
+            {
+                "ip_address": ip,
+                "hw_address": mac,
+                "hostname": hostname,
+                "valid_lifetime": valid_lt,
+                "expira_em": expira_em,
+                "estado": "ativa" if ativa else "expirada",
+                "origem": "reserva" if eh_reserva else "dinamica",
+            }
+        )
+    return saida
+
+
+def _validar_kea_e_recarregar():
+    bin_kea = "/usr/sbin/kea-dhcp4" if os.path.exists("/usr/sbin/kea-dhcp4") else "kea-dhcp4"
+    r_test = _rodar([bin_kea, "-t", KEA_CONF], timeout=15)
+    if r_test.returncode != 0:
+        raise RuntimeError(f"kea-dhcp4 -t falhou: {(r_test.stderr or r_test.stdout).strip()[:200]}")
+    ok_rel, err_rel = _recarregar_servico("kea-dhcp4-server", preferir_reload=False)
+    if not ok_rel:
+        raise RuntimeError(f"Falha ao reiniciar kea-dhcp4-server: {err_rel}")
+    estado = _estado_systemd("kea-dhcp4-server")
+    if estado["active_state"] != "active":
+        raise RuntimeError(f"kea-dhcp4-server não permaneceu ativo ({estado['active_state']})")
+    return estado
+
+
+def _dhcp_estado():
+    estado_srv = _estado_systemd("kea-dhcp4-server")
+    backups = _listar_backups("dhcp")
+    try:
+        doc = _carregar_kea_json()
+    except ValueError as e:
+        return 500, {"erro": "kea_json_invalido", "mensagem": f"Configuração Kea inválida: {str(e)[:120]}"}
+    if doc is None:
+        return 200, {
+            "servico": estado_srv,
+            "configurado": False,
+            "arquivo": KEA_CONF,
+            "config": {},
+            "reservas": [],
+            "concessoes": [],
+            "backups": backups,
+        }
+    dhcp4, sub = _obter_subnet_kea(doc)
+    opcoes = {o.get("name"): o.get("data") for o in sub.get("option-data", []) if isinstance(o, dict)}
+    reservas_raw = sub.get("reservations", [])
+    reservas = [
+        {
+            "hw_address": (r.get("hw-address") or "").lower(),
+            "ip_address": r.get("ip-address") or "",
+            "hostname": r.get("hostname") or "",
+        }
+        for r in reservas_raw
+        if isinstance(r, dict)
+    ]
+    caminho_leases = dhcp4.get("lease-database", {}).get("name") or KEA_LEASES
+    concessoes = _ler_kea_leases(caminho_leases, reservas_raw)
+    return 200, {
+        "servico": estado_srv,
+        "configurado": True,
+        "arquivo": KEA_CONF,
+        "config": {
+            "interfaces": dhcp4.get("interfaces-config", {}).get("interfaces", []),
+            "subnet": sub.get("subnet", ""),
+            "pools": [p.get("pool", "") for p in sub.get("pools", []) if isinstance(p, dict)],
+            "dns": opcoes.get("domain-name-servers", ""),
+            "dominio": opcoes.get("domain-name", ""),
+            "gateway_anunciado": opcoes.get("routers") or None,
+            "valid_lifetime": dhcp4.get("valid-lifetime"),
+            "renew_timer": dhcp4.get("renew-timer"),
+            "rebind_timer": dhcp4.get("rebind-timer"),
+        },
+        "reservas": reservas,
+        "concessoes": concessoes,
+        "backups": backups,
+    }
+
+
+def _dhcp_adicionar_reserva(dados):
+    mac = (dados.get("hw_address") or "").strip().lower().replace("-", ":")
+    ip_str = (dados.get("ip_address") or "").strip()
+    hostname = (dados.get("hostname") or "").strip().lower()
+
+    if not MAC_VALIDO.match(mac):
+        return 400, {
+            "erro": "mac_invalido",
+            "mensagem": "MAC inválido. Use o formato aa:bb:cc:dd:ee:ff.",
+        }
+    try:
+        ip_obj = ipaddress.IPv4Address(ip_str)
+    except ValueError:
+        return 400, {"erro": "ip_invalido", "mensagem": "Endereço IPv4 inválido."}
+    if ip_obj not in KEA_SUBNET:
+        return 400, {
+            "erro": "fora_subrede",
+            "mensagem": f"IP fora da sub-rede permitida ({KEA_SUBNET}).",
+        }
+    if ip_obj in (KEA_SUBNET.network_address, KEA_SUBNET.broadcast_address, KEA_IP_SERVIDOR):
+        return 400, {
+            "erro": "ip_reservado_infra",
+            "mensagem": "Endereço proibido (rede, broadcast ou IP fixo do servidor Debian 192.168.100.10).",
+        }
+    if hostname and not HOSTNAME_DHCP.match(hostname):
+        return 400, {
+            "erro": "hostname_invalido",
+            "mensagem": "Hostname inválido (use letras minúsculas, números e hífen).",
+        }
+
+    doc = _carregar_kea_json()
+    if doc is None:
+        return 500, {"erro": "kea_ausente", "mensagem": f"Arquivo não encontrado: {KEA_CONF}."}
+    _, sub = _obter_subnet_kea(doc)
+    reservas = sub.setdefault("reservations", [])
+    for r in reservas:
+        if (r.get("hw-address") or "").lower() == mac:
+            return 400, {"erro": "duplicado_mac", "mensagem": f"Já existe reserva para o MAC {mac}."}
+        if (r.get("ip-address") or "") == str(ip_obj):
+            return 400, {"erro": "duplicado_ip", "mensagem": f"Já existe reserva para o IP {ip_obj}."}
+
+    nova = {"hw-address": mac, "ip-address": str(ip_obj)}
+    if hostname:
+        nova["hostname"] = hostname
+
+    nome_bkp, caminho_bkp = _criar_backup("dhcp", KEA_CONF)
+    try:
+        reservas.append(nova)
+        with open(KEA_CONF, "w", encoding="utf-8") as f:
+            json.dump(doc, f, indent=2)
+            f.write("\n")
+        estado = _validar_kea_e_recarregar()
+    except Exception as e:
+        _restaurar_arquivo(KEA_CONF, caminho_bkp)
+        _recarregar_servico("kea-dhcp4-server", preferir_reload=False)
+        return 500, {
+            "erro": "dhcp_falhou_rollback",
+            "mensagem": f"Falha ao aplicar reserva ({str(e)[:160]}). Backup restaurado automaticamente.",
+            "backup_restaurado": nome_bkp,
+        }
+
+    return 200, {
+        "ok": True,
+        "reserva": {"hw_address": mac, "ip_address": str(ip_obj), "hostname": hostname},
+        "backup": nome_bkp,
+        "estado": estado,
+    }
+
+
+def _dhcp_remover_reserva(dados):
+    mac = (dados.get("hw_address") or "").strip().lower().replace("-", ":")
+    ip_str = (dados.get("ip_address") or "").strip()
+    if not mac and not ip_str:
+        return 400, {"erro": "identificador_ausente", "mensagem": "Informe hw_address ou ip_address."}
+
+    doc = _carregar_kea_json()
+    if doc is None:
+        return 500, {"erro": "kea_ausente", "mensagem": f"Arquivo não encontrado: {KEA_CONF}."}
+    _, sub = _obter_subnet_kea(doc)
+    reservas = sub.get("reservations", [])
+    restantes = []
+    removida = None
+    for r in reservas:
+        bate_mac = bool(mac) and (r.get("hw-address") or "").lower() == mac
+        bate_ip = bool(ip_str) and (r.get("ip-address") or "") == ip_str
+        if removida is None and (bate_mac or bate_ip):
+            removida = r
+            continue
+        restantes.append(r)
+
+    if removida is None:
+        return 404, {"erro": "nao_encontrada", "mensagem": "Reserva DHCP não encontrada."}
+
+    nome_bkp, caminho_bkp = _criar_backup("dhcp", KEA_CONF)
+    try:
+        sub["reservations"] = restantes
+        with open(KEA_CONF, "w", encoding="utf-8") as f:
+            json.dump(doc, f, indent=2)
+            f.write("\n")
+        estado = _validar_kea_e_recarregar()
+    except Exception as e:
+        _restaurar_arquivo(KEA_CONF, caminho_bkp)
+        _recarregar_servico("kea-dhcp4-server", preferir_reload=False)
+        return 500, {
+            "erro": "dhcp_falhou_rollback",
+            "mensagem": f"Falha ao remover reserva ({str(e)[:160]}). Backup restaurado automaticamente.",
+            "backup_restaurado": nome_bkp,
+        }
+
+    return 200, {
+        "ok": True,
+        "removida": {
+            "hw_address": (removida.get("hw-address") or "").lower(),
+            "ip_address": removida.get("ip-address") or "",
+            "hostname": removida.get("hostname") or "",
+        },
+        "backup": nome_bkp,
+        "estado": estado,
+    }
+
+
+def _dhcp_restaurar(dados):
+    nome_backup = dados.get("backup", "")
+    if not isinstance(nome_backup, str) or not NOME_BACKUP_VALIDO.match(nome_backup) or ".." in nome_backup:
+        return 400, {"erro": "backup_invalido", "mensagem": "Nome de backup inválido."}
+
+    pasta = os.path.realpath(_dir_backup("dhcp"))
+    caminho = os.path.realpath(os.path.join(pasta, nome_backup))
+    if not caminho.startswith(pasta + os.sep) or not os.path.isfile(caminho):
+        return 404, {"erro": "nao_encontrado", "mensagem": "Backup DHCP não encontrado."}
+
+    bkp_seg_nome, bkp_seg_caminho = _criar_backup("dhcp", KEA_CONF)
+    try:
+        _restaurar_arquivo(KEA_CONF, caminho)
+        estado = _validar_kea_e_recarregar()
+    except Exception as e:
+        _restaurar_arquivo(KEA_CONF, bkp_seg_caminho)
+        _recarregar_servico("kea-dhcp4-server", preferir_reload=False)
+        return 500, {
+            "erro": "dhcp_restaurar_falhou",
+            "mensagem": f"Falha ao restaurar configuração DHCP ({str(e)[:160]}). Estado anterior mantido.",
+            "backup_seguranca": bkp_seg_nome,
+        }
+
+    return 200, {"ok": True, "backup": nome_backup, "estado": estado}
+
+
 class AgenteHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write(f"[agente] {self.address_string()} - {fmt % args}\n")
@@ -712,6 +999,9 @@ class AgenteHandler(BaseHTTPRequestHandler):
         elif parsed.path == "/dns/zonas":
             st, body = _dns_zonas()
             self._responder(st, body)
+        elif parsed.path == "/dhcp/estado":
+            st, body = _dhcp_estado()
+            self._responder(st, body)
         else:
             self._responder(404, {"erro": "nao_encontrado", "mensagem": "Rota inexistente."})
 
@@ -741,6 +1031,15 @@ class AgenteHandler(BaseHTTPRequestHandler):
             self._responder(st, body)
         elif parsed.path == "/dns/restaurar":
             st, body = _dns_restaurar_zona(dados)
+            self._responder(st, body)
+        elif parsed.path == "/dhcp/reserva/adicionar":
+            st, body = _dhcp_adicionar_reserva(dados)
+            self._responder(st, body)
+        elif parsed.path == "/dhcp/reserva/remover":
+            st, body = _dhcp_remover_reserva(dados)
+            self._responder(st, body)
+        elif parsed.path == "/dhcp/restaurar":
+            st, body = _dhcp_restaurar(dados)
             self._responder(st, body)
         else:
             self._responder(404, {"erro": "nao_encontrado", "mensagem": "Rota inexistente."})

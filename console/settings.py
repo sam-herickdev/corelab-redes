@@ -205,6 +205,14 @@ SERVICOS = [
         "porta": 53,
         "proto": "dns",
     },
+    {
+        "chave": "dhcp",
+        "rotulo": "Kea · DHCPv4",
+        "aba": "dhcp",
+        "unidades": ["kea-dhcp4-server.service"],
+        "porta": 67,
+        "proto": "dhcp",
+    },
 ]
 
 # FTP (usa o endereço do vsftpd da N1, mesmo com o backend no próprio Debian)
@@ -263,4 +271,5 @@ LOGS = {
     "dovecot": {"rotulo": "Dovecot", "unidade": "dovecot.service"},
     "ssh": {"rotulo": "OpenSSH", "unidade": "ssh.service"},
     "dns": {"rotulo": "BIND 9 (DNS)", "arquivo": None, "unidade": "named.service"},
+    "dhcp": {"rotulo": "Kea (DHCPv4)", "arquivo": None, "unidade": "kea-dhcp4-server.service"},
 }
