@@ -66,6 +66,7 @@ async function api(url, opcoes = {}) {
   const timer = setTimeout(() => ctl.abort(), opcoes.timeout || 20000);
   const headers = {"X-CSRFToken": CSRF, "Accept": "application/json"};
   if (opcoes.polling) headers["X-Console-Polling"] = "1";
+  if (opcoes.contentType) headers["Content-Type"] = opcoes.contentType;
   try {
     const r = await fetch(url, {
       method: opcoes.metodo || "GET", body: opcoes.corpo, credentials: "same-origin",
@@ -89,6 +90,9 @@ async function api(url, opcoes = {}) {
   }
 }
 const post = (url, campos) => api(url, {metodo: "POST", corpo: new URLSearchParams(campos)});
+const postJson = (url, dados) => api(url, {
+  metodo: "POST", corpo: JSON.stringify(dados), contentType: "application/json"
+});
 
 /* ---- formatação ---- */
 function fmtBytes(n) {

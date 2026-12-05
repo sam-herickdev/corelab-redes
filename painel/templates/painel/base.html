@@ -19,11 +19,16 @@
     <a href="{% url 'email' %}" {% if pagina == 'email' %}aria-current="page"{% endif %}>E-mail</a>
     <a href="{% url 'ssh' %}" {% if pagina == 'ssh' %}aria-current="page"{% endif %}>Acesso SSH</a>
     <a href="{% url 'logs' %}" {% if pagina == 'logs' %}aria-current="page"{% endif %}>Logs técnicos</a>
-    <span class="desativado" aria-disabled="true">Auditoria <em>Parte 2</em></span>
-    <span class="desativado" aria-disabled="true">Novos serviços <em>Parte 2</em></span>
+    {% if papel == 'administrador' or papel == 'operador' %}
+    <a href="{% url 'auditoria' %}" {% if pagina == 'auditoria' %}aria-current="page"{% endif %}>Auditoria</a>
+    {% endif %}
+    {% if papel == 'administrador' %}
+    <a href="{% url 'usuarios' %}" {% if pagina == 'usuarios' %}aria-current="page"{% endif %}>Usuários</a>
+    {% endif %}
+    <span class="desativado" aria-disabled="true">Novos serviços <em>Em breve</em></span>
   </nav>
   <header class="topo">
-    <div><h1 class="titulo-app">Console integrado de serviços</h1><span class="etiqueta">N2 · Parte 1</span>
+    <div><h1 class="titulo-app">Console integrado de serviços</h1><span class="etiqueta">N2 · Parte Final</span>
       </div>
     <div class="topo-dir">
       <span class="pilula" title="Servidor selecionado">Servidor: {{ servidor.nome }} ·

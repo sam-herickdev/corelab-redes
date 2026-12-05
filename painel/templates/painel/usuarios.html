@@ -1,0 +1,204 @@
+{% extends "painel/base.html" %}
+{% block titulo %}Usuários{% endblock %}
+{% block conteudo %}
+<h2>Gestão de usuários · {{ servidor.nome }}</h2>
+
+<section class="card">
+  <h3>Novo usuário</h3>
+  <form id="form-criar" novalidate>
+    <div class="linha">
+      <div>
+        <label for="c-username">Usuário</label>
+        <input type="text" id="c-username" maxlength="40" autocomplete="off" placeholder="ex.: operador2" required>
+      </div>
+      <div>
+        <label for="c-senha">Senha</label>
+        <input type="password" id="c-senha" autocomplete="new-password" required>
+      </div>
+      <div>
+        <label for="c-papel">Perfil</label>
+        <select id="c-papel">
+          <option value="leitor">leitor</option>
+          <option value="operador">operador</option>
+          <option value="administrador">administrador</option>
+        </select>
+      </div>
+    </div>
+    <fieldset style="margin-top:8px;border:0;padding:0">
+      <legend>Caixas de e-mail autorizadas</legend>
+      <div id="c-contas" class="linha"></div>
+    </fieldset>
+    <p class="campo-erro" id="erro-criar" role="alert"></p>
+    <button class="btn" type="submit" id="btn-criar">Criar usuário</button>
+  </form>
+</section>
+
+<section class="card" style="margin-top:12px">
+  <div class="linha">
+    <h3>Usuários cadastrados</h3>
+    <button class="btn sec pequeno" type="button" id="btn-atualizar">Atualizar lista</button>
+  </div>
+  <div class="rolagem">
+    <table>
+      <thead>
+        <tr>
+          <th>Usuário</th>
+          <th>Perfil</th>
+          <th>Status</th>
+          <th>Caixas de e-mail</th>
+          <th>Último login</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody id="lista-usuarios"></tbody>
+    </table>
+  </div>
+</section>
+
+<dialog id="dlg-editar" aria-labelledby="dlg-titulo">
+  <h3 id="dlg-titulo">Editar usuário</h3>
+  <form id="form-editar" novalidate>
+    <input type="hidden" id="e-id">
+    <p>Usuário: <strong id="e-username"></strong></p>
+    <label for="e-papel">Perfil</label>
+    <select id="e-papel">
+      <option value="leitor">leitor</option>
+      <option value="operador">operador</option>
+      <option value="administrador">administrador</option>
+    </select>
+    <label style="margin-top:8px;display:block">
+      <input type="checkbox" id="e-ativo"> Conta ativa
+    </label>
+    <fieldset style="margin-top:8px;border:0;padding:0">
+      <legend>Caixas de e-mail autorizadas</legend>
+      <div id="e-contas" class="linha"></div>
+    </fieldset>
+    <label for="e-senha" style="margin-top:8px">Nova senha (opcional)</label>
+    <input type="password" id="e-senha" autocomplete="new-password" placeholder="Deixe em branco para manter">
+    <p class="campo-erro" id="erro-editar" role="alert"></p>
+    <div style="margin-top:12px">
+      <button class="btn" type="submit" id="btn-salvar">Salvar alterações</button>
+      <button class="btn sec" type="button" id="btn-fechar">Cancelar</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+let contasDisponiveis = [];
+
+function renderCheckboxes(alvo, prefixo, selecionadas) {
+  alvo.replaceChildren();
+  if (!contasDisponiveis.length) {
+    alvo.append(h("span", {class: "mudo"}, "Nenhuma conta configurada em contas_email.json."));
+    return;
+  }
+  const setSel = new Set(selecionadas || []);
+  for (const c of contasDisponiveis) {
+    const id = prefixo + "-" + c.chave;
+    const chk = h("input", {type: "checkbox", id, value: c.chave, checked: setSel.has(c.chave)});
+    alvo.append(h("label", {for: id}, chk, " ", c.endereco));
+  }
+}
+
+function coletarContas(containerId) {
+  return Array.from(document.querySelectorAll("#" + containerId + ' input[type="checkbox"]:checked'))
+    .map((el) => el.value);
+}
+
+function abrirEdicao(u) {
+  mostrarErroCampo("erro-editar", "");
+  document.getElementById("e-id").value = u.id;
+  document.getElementById("e-username").textContent = u.username + (u.eh_proprio ? " (você)" : "");
+  const selPapel = document.getElementById("e-papel");
+  selPapel.value = u.papel || "leitor";
+  selPapel.disabled = Boolean(u.eh_proprio);
+  const chkAtivo = document.getElementById("e-ativo");
+  chkAtivo.checked = Boolean(u.is_active);
+  chkAtivo.disabled = Boolean(u.eh_proprio);
+  document.getElementById("e-senha").value = "";
+  renderCheckboxes(document.getElementById("e-contas"), "ec", u.contas_email);
+  document.getElementById("dlg-editar").showModal();
+}
+
+async function carregar() {
+  const corpo = document.getElementById("lista-usuarios");
+  corpo.replaceChildren(h("tr", {}, h("td", {colspan: 6, class: "vazio"}, "Carregando…")));
+  try {
+    const d = await api("/api/usuarios/");
+    contasDisponiveis = d.contas_disponiveis || [];
+    renderCheckboxes(document.getElementById("c-contas"), "cc", []);
+    corpo.replaceChildren();
+    if (!d.usuarios.length) {
+      corpo.append(h("tr", {}, h("td", {colspan: 6, class: "vazio"}, "Nenhum usuário encontrado.")));
+      return;
+    }
+    for (const u of d.usuarios) {
+      corpo.append(h("tr", {},
+        h("td", {}, h("strong", {}, u.username), u.eh_proprio ? " (você)" : ""),
+        h("td", {}, u.papel || "sem perfil"),
+        h("td", {}, selo(u.is_active ? "ativo" : "inativo")),
+        h("td", {}, u.contas_email.length ? u.contas_email.join(", ") : "—"),
+        h("td", {}, u.last_login ? fmtData(u.last_login) : "nunca"),
+        h("td", {}, h("button", {class: "btn sec pequeno", onclick: () => abrirEdicao(u)}, "Editar"))));
+    }
+  } catch (e) {
+    corpo.replaceChildren(h("tr", {}, h("td", {colspan: 6, class: "alerta erro"}, e.message)));
+    notificar("erro", e.message);
+  }
+}
+
+document.getElementById("form-criar").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  mostrarErroCampo("erro-criar", "");
+  const btn = document.getElementById("btn-criar");
+  btn.disabled = true;
+  try {
+    const payload = {
+      username: document.getElementById("c-username").value.trim(),
+      senha: document.getElementById("c-senha").value,
+      papel: document.getElementById("c-papel").value,
+      contas_email: coletarContas("c-contas")
+    };
+    const r = await postJson("/api/usuarios/criar/", payload);
+    notificar("ok", "Usuário " + r.usuario.username + " criado.");
+    document.getElementById("form-criar").reset();
+    carregar();
+  } catch (e) {
+    mostrarErroCampo("erro-criar", e.message);
+    notificar("erro", e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("form-editar").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  mostrarErroCampo("erro-editar", "");
+  const btn = document.getElementById("btn-salvar");
+  btn.disabled = true;
+  try {
+    const uid = document.getElementById("e-id").value;
+    const payload = {
+      papel: document.getElementById("e-papel").value,
+      is_active: document.getElementById("e-ativo").checked,
+      contas_email: coletarContas("e-contas"),
+      senha: document.getElementById("e-senha").value
+    };
+    const r = await postJson("/api/usuarios/" + encodeURIComponent(uid) + "/atualizar/", payload);
+    notificar("ok", "Usuário " + r.usuario.username + " atualizado.");
+    document.getElementById("dlg-editar").close();
+    carregar();
+  } catch (e) {
+    mostrarErroCampo("erro-editar", e.message);
+    notificar("erro", e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-fechar").addEventListener("click", () => document.getElementById("dlg-editar").close());
+document.getElementById("btn-atualizar").addEventListener("click", carregar);
+carregar();
+</script>
+{% endblock %}

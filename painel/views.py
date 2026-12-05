@@ -1,19 +1,26 @@
 """Backend do console: páginas e API JSON. Cada rota declara a permissão exigida."""
 
+import json
+import math
+import re
 import time
 
 from django.conf import settings
-from django.contrib.auth import views as auth_views
+from django.contrib.auth import get_user_model, logout as auth_logout, views as auth_views
+from django.contrib.auth.models import Group, Permission
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import seguranca
+from . import auditoria, executor, seguranca
 from .integracao import correio, ftp, logs, metricas, operacoes, servicos, ssh
 from .integracao.erros import ErroConsole
-from .models import AlteracaoHostname
-from .permissoes import contas_permitidas, exige
+from .models import AlteracaoHostname, ContaAutorizada, RegistroAuditoria, TarefaOperacional
+from .permissoes import PAPEIS, contas_permitidas, exige, papel
 
 SUFIXOS_502 = (
     "_indisponivel",
@@ -29,6 +36,8 @@ SUFIXOS_502 = (
 
 
 def _status(codigo):
+    if codigo == "conflito":
+        return 409
     if codigo.startswith("nao_encontrad"):
         return 404
     if codigo.endswith(SUFIXOS_502) or codigo == "copia":
@@ -57,6 +66,13 @@ class Entrar(auth_views.LoginView):
         ip = seguranca.obter_ip_cliente(request)
         username = request.POST.get("username", "")
         if seguranca.esta_bloqueado(ip, username):
+            auditoria.registrar_auditoria(
+                request=request,
+                usuario_nome=username or "anonimo",
+                recurso="autenticacao",
+                acao="login",
+                resultado="bloqueado",
+            )
             form = self.get_form_class()(request)
             contexto = self.get_context_data(
                 form=form,
@@ -67,17 +83,46 @@ class Entrar(auth_views.LoginView):
 
     def form_valid(self, form):
         ip = seguranca.obter_ip_cliente(self.request)
-        seguranca.limpar_falhas(ip, form.get_user().username)
+        usuario = form.get_user()
+        seguranca.limpar_falhas(ip, usuario.username)
         resposta = super().form_valid(form)
         agora = time.time()
         self.request.session["sessao_inicio"] = agora
         self.request.session["sessao_ultima_atividade"] = agora
+        auditoria.registrar_auditoria(
+            request=self.request,
+            usuario=usuario,
+            recurso="autenticacao",
+            acao="login",
+            resultado="sucesso",
+        )
         return resposta
 
     def form_invalid(self, form):
         ip = seguranca.obter_ip_cliente(self.request)
-        seguranca.registrar_falha(ip, self.request.POST.get("username", ""))
+        username = self.request.POST.get("username", "")
+        seguranca.registrar_falha(ip, username)
+        auditoria.registrar_auditoria(
+            request=self.request,
+            usuario_nome=username or "anonimo",
+            recurso="autenticacao",
+            acao="login",
+            resultado="falha",
+        )
         return super().form_invalid(form)
+
+
+@require_POST
+def sair(request):
+    if request.user.is_authenticated:
+        auditoria.registrar_auditoria(
+            request=request,
+            recurso="autenticacao",
+            acao="logout",
+            resultado="sucesso",
+        )
+    auth_logout(request)
+    return redirect("/login/?saiu=1")
 
 
 @exige()
@@ -125,6 +170,17 @@ def pagina_ssh(request):
 @exige()
 def pagina_logs(request):
     return render(request, "painel/logs.html", {"pagina": "logs", "fontes": logs.fontes()})
+
+
+@exige(papeis=("administrador", "operador"))
+def pagina_auditoria(request):
+    escopo = "global" if papel(request.user) == "administrador" else "proprias"
+    return render(request, "painel/auditoria.html", {"pagina": "auditoria", "escopo": escopo})
+
+
+@exige(papeis=("administrador",))
+def pagina_usuarios(request):
+    return render(request, "painel/usuarios.html", {"pagina": "usuarios"})
 
 
 # --- Visão geral, HTTP e operações ----------------------------------------------------
@@ -191,7 +247,21 @@ def api_arquivos_enviar(request):
                 detalhe="íntegro" if integ["integro"] else "enviado; publicação HTTP não confirmada"
             )
     except ErroConsole as e:
+        auditoria.registrar_auditoria(
+            request=request,
+            recurso="ftp",
+            acao="upload",
+            resultado="falha",
+            detalhes={"arquivo": arq.name[:80], "erro": e.codigo},
+        )
         return _erro(e)
+    auditoria.registrar_auditoria(
+        request=request,
+        recurso="ftp",
+        acao="upload",
+        resultado="sucesso",
+        detalhes={"arquivo": nome, "tamanho": arq.size, "integro": integ["integro"]},
+    )
     return JsonResponse(
         {
             "nome": nome,
@@ -232,6 +302,13 @@ def api_arquivo_integridade(request, nome):
 def api_email_mensagens(request):
     conta = request.GET.get("conta", "")
     if conta not in contas_permitidas(request.user):
+        auditoria.registrar_auditoria(
+            request=request,
+            recurso="email",
+            acao="listar",
+            resultado="negado",
+            detalhes={"conta": conta[:40]},
+        )
         return _negar()
     try:
         return JsonResponse(correio.listar(conta, request.GET.get("pasta", "INBOX")))
@@ -244,6 +321,13 @@ def api_email_mensagens(request):
 def api_email_mensagem(request):
     conta = request.GET.get("conta", "")
     if conta not in contas_permitidas(request.user):
+        auditoria.registrar_auditoria(
+            request=request,
+            recurso="email",
+            acao="ler",
+            resultado="negado",
+            detalhes={"conta": conta[:40]},
+        )
         return _negar()
     try:
         return JsonResponse(
@@ -258,6 +342,13 @@ def api_email_mensagem(request):
 def api_email_enviar(request):
     conta, p = request.POST.get("conta", ""), request.POST
     if conta not in contas_permitidas(request.user):
+        auditoria.registrar_auditoria(
+            request=request,
+            recurso="email",
+            acao="enviar",
+            resultado="negado",
+            detalhes={"conta": conta[:40]},
+        )
         return _negar()
     try:
         with operacoes.registrar(
@@ -271,7 +362,26 @@ def api_email_enviar(request):
                     "falha", "SMTP aceitou a mensagem, mas a cópia em Enviados falhou (não reenviar)"
                 )
     except ErroConsole as e:
+        auditoria.registrar_auditoria(
+            request=request,
+            recurso="email",
+            acao="enviar",
+            resultado="falha",
+            detalhes={"conta": conta[:40], "para": (p.get("para") or "")[:120], "erro": e.codigo},
+        )
         return _erro(e)
+    auditoria.registrar_auditoria(
+        request=request,
+        recurso="email",
+        acao="enviar",
+        resultado="sucesso" if r["copia"]["ok"] else "falha_copia",
+        detalhes={
+            "conta": conta[:40],
+            "para": (p.get("para") or "")[:120],
+            "assunto": (p.get("assunto") or "")[:120],
+            "copia_ok": r["copia"]["ok"],
+        },
+    )
     return JsonResponse(r)
 
 
@@ -334,7 +444,21 @@ def api_ssh_hostname_alterar(request):
                     "O comando foi aceito, mas o nome lido de volta não confere.", "hostname_divergente"
                 )
     except ErroConsole as e:
+        auditoria.registrar_auditoria(
+            request=request,
+            recurso="ssh.hostname",
+            acao="alterar",
+            resultado="falha",
+            detalhes={"erro": e.codigo},
+        )
         return _erro(e)
+    auditoria.registrar_auditoria(
+        request=request,
+        recurso="ssh.hostname",
+        acao="alterar",
+        resultado="sucesso",
+        detalhes={"anterior": anterior, "atual": atual},
+    )
     return JsonResponse({"anterior": anterior, "atual": atual, "arquivo": arquivo, "confirmado": True})
 
 
@@ -356,7 +480,21 @@ def api_ssh_hostname_restaurar(request):
             pendente.save(update_fields=["restaurado_em"])
             op.atualizar(detalhe=f"{pendente.alterado_para} → {atual}")
     except ErroConsole as e:
+        auditoria.registrar_auditoria(
+            request=request,
+            recurso="ssh.hostname",
+            acao="restaurar",
+            resultado="falha",
+            detalhes={"erro": e.codigo},
+        )
         return _erro(e)
+    auditoria.registrar_auditoria(
+        request=request,
+        recurso="ssh.hostname",
+        acao="restaurar",
+        resultado="sucesso",
+        detalhes={"anterior": pendente.alterado_para, "atual": atual},
+    )
     return JsonResponse(
         {"anterior": pendente.alterado_para, "atual": atual, "arquivo": arquivo, "confirmado": True}
     )
@@ -374,3 +512,332 @@ def api_logs(request):
         )
     except ErroConsole as e:
         return _erro(e)
+
+
+# --- Auditoria persistente (somente leitura) ---------------------------------------------
+@exige(papeis=("administrador", "operador"))
+@require_GET
+def api_auditoria_listar(request):
+    eh_admin = papel(request.user) == "administrador"
+    if eh_admin:
+        qs = RegistroAuditoria.objects.all()
+        escopo = "global"
+    else:
+        qs = RegistroAuditoria.objects.filter(
+            Q(usuario=request.user) | Q(usuario_nome=request.user.username)
+        )
+        escopo = "proprias"
+
+    if eh_admin:
+        f_usuario = (request.GET.get("usuario") or "").strip()
+        if f_usuario:
+            qs = qs.filter(usuario_nome__icontains=f_usuario)
+
+    f_recurso = (request.GET.get("recurso") or "").strip()
+    if f_recurso:
+        qs = qs.filter(recurso__icontains=f_recurso)
+
+    f_acao = (request.GET.get("acao") or "").strip()
+    if f_acao:
+        qs = qs.filter(acao__icontains=f_acao)
+
+    f_resultado = (request.GET.get("resultado") or "").strip()
+    if f_resultado:
+        qs = qs.filter(resultado__iexact=f_resultado)
+
+    f_busca = (request.GET.get("busca") or "").strip()
+    if f_busca:
+        qs = qs.filter(
+            Q(usuario_nome__icontains=f_busca)
+            | Q(recurso__icontains=f_busca)
+            | Q(acao__icontains=f_busca)
+            | Q(correlacao__icontains=f_busca)
+            | Q(ip_origem__icontains=f_busca)
+        )
+
+    try:
+        pagina = max(1, int(request.GET.get("pagina", 1)))
+    except (TypeError, ValueError):
+        pagina = 1
+    try:
+        por_pagina = max(1, min(int(request.GET.get("por_pagina", 25)), 100))
+    except (TypeError, ValueError):
+        por_pagina = 25
+
+    total = qs.count()
+    total_paginas = max(1, math.ceil(total / por_pagina))
+    if pagina > total_paginas:
+        pagina = total_paginas
+    inicio = (pagina - 1) * por_pagina
+    registros = qs[inicio : inicio + por_pagina]
+
+    itens = [
+        {
+            "id": r.id,
+            "criado_em": r.criado_em.isoformat() if r.criado_em else None,
+            "usuario": r.usuario_nome,
+            "perfil": r.perfil,
+            "recurso": r.recurso,
+            "acao": r.acao,
+            "resultado": r.resultado,
+            "correlacao": r.correlacao,
+            "ip_origem": r.ip_origem,
+            "detalhes": r.detalhes,
+        }
+        for r in registros
+    ]
+    return JsonResponse(
+        {
+            "itens": itens,
+            "pagina": pagina,
+            "total_paginas": total_paginas,
+            "total": total,
+            "escopo": escopo,
+        }
+    )
+
+
+# --- Tarefas operacionais persistentes ---------------------------------------------------
+@exige(papeis=("administrador", "operador"))
+@require_GET
+def api_tarefas_listar(request):
+    eh_admin = papel(request.user) == "administrador"
+    if eh_admin:
+        qs = TarefaOperacional.objects.all()
+        escopo = "global"
+    else:
+        qs = TarefaOperacional.objects.filter(
+            Q(usuario=request.user) | Q(usuario_nome=request.user.username)
+        )
+        escopo = "proprias"
+    return JsonResponse(
+        {
+            "tarefas": [executor.serializar_tarefa(t) for t in qs[:50]],
+            "escopo": escopo,
+        }
+    )
+
+
+@exige(papeis=("administrador", "operador"))
+@require_GET
+def api_tarefa_detalhe(request, tarefa_id):
+    tarefa = TarefaOperacional.objects.filter(id=tarefa_id).first()
+    if tarefa is None:
+        return JsonResponse({"erro": "nao_encontrada", "mensagem": "Tarefa não encontrada."}, status=404)
+    if papel(request.user) != "administrador":
+        if tarefa.usuario_id != request.user.id and tarefa.usuario_nome != request.user.username:
+            auditoria.registrar_auditoria(
+                request=request,
+                recurso="tarefas",
+                acao="consultar",
+                resultado="negado",
+                correlacao=str(tarefa.id),
+            )
+            return _negar()
+    return JsonResponse(executor.serializar_tarefa(tarefa))
+
+
+# --- Gestão de usuários (exclusivo administrador) ----------------------------------------
+PERMISSOES_PERFIS = {
+    "administrador": ["enviar_arquivo", "enviar_email", "alterar_hostname"],
+    "operador": ["enviar_arquivo", "enviar_email"],
+    "leitor": [],
+}
+USERNAME_VALIDO = re.compile(r"^[A-Za-z0-9._-]{3,40}$")
+
+
+def _garantir_grupos():
+    grupos = {}
+    for nome, codigos in PERMISSOES_PERFIS.items():
+        grupo, _ = Group.objects.get_or_create(name=nome)
+        perms = Permission.objects.filter(content_type__app_label="painel", codename__in=codigos)
+        grupo.permissions.set(perms)
+        grupos[nome] = grupo
+    return grupos
+
+
+def _ler_payload(request):
+    if (request.content_type or "").startswith("application/json"):
+        try:
+            dados = json.loads(request.body.decode("utf-8") or "{}")
+            return dados if isinstance(dados, dict) else {}
+        except (ValueError, UnicodeDecodeError):
+            return {}
+    dados = request.POST.dict()
+    if "contas_email" in request.POST:
+        dados["contas_email"] = request.POST.getlist("contas_email")
+    return dados
+
+
+def _normalizar_contas(bruto):
+    if bruto is None:
+        return []
+    if isinstance(bruto, str):
+        lista = [x.strip() for x in bruto.split(",") if x.strip()]
+    elif isinstance(bruto, list):
+        lista = [str(x).strip() for x in bruto if str(x).strip()]
+    else:
+        raise ErroConsole("Lista de contas de e-mail inválida.", "contas_invalidas")
+    invalidas = [c for c in lista if c not in settings.CONTAS_EMAIL]
+    if invalidas:
+        raise ErroConsole(f"Conta de e-mail desconhecida: {', '.join(invalidas[:5])}.", "contas_invalidas")
+    return list(dict.fromkeys(lista))
+
+
+def _serializar_usuario(u):
+    return {
+        "id": u.id,
+        "username": u.username,
+        "is_active": u.is_active,
+        "papel": papel(u) or "",
+        "contas_email": sorted(u.contas_email.values_list("conta", flat=True)),
+        "last_login": u.last_login.isoformat() if u.last_login else None,
+        "eh_proprio": False,
+    }
+
+
+@exige(papeis=("administrador",))
+@require_GET
+def api_usuarios_listar(request):
+    User = get_user_model()
+    usuarios = []
+    for u in User.objects.prefetch_related("groups", "contas_email").order_by("username"):
+        item = _serializar_usuario(u)
+        item["eh_proprio"] = u.id == request.user.id
+        usuarios.append(item)
+    return JsonResponse(
+        {
+            "usuarios": usuarios,
+            "papeis": list(PAPEIS),
+            "contas_disponiveis": correio.contas_publicas(list(settings.CONTAS_EMAIL)),
+        }
+    )
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_usuarios_criar(request):
+    User = get_user_model()
+    dados = _ler_payload(request)
+    username = (dados.get("username") or "").strip()
+    senha = dados.get("senha") or ""
+    perfil_alvo = (dados.get("papel") or "").strip()
+
+    if not USERNAME_VALIDO.match(username):
+        return JsonResponse(
+            {
+                "erro": "username",
+                "mensagem": "Usuário inválido: use de 3 a 40 caracteres (letras, números, ponto, hífen ou sublinhado).",
+            },
+            status=400,
+        )
+    if User.objects.filter(username=username).exists():
+        return JsonResponse({"erro": "duplicado", "mensagem": "Este nome de usuário já existe."}, status=400)
+    if perfil_alvo not in PAPEIS:
+        return JsonResponse({"erro": "papel", "mensagem": "Perfil inválido."}, status=400)
+    try:
+        validate_password(senha)
+        contas = _normalizar_contas(dados.get("contas_email"))
+    except ValidationError as e:
+        return JsonResponse({"erro": "senha", "mensagem": "; ".join(e.messages)}, status=400)
+    except ErroConsole as e:
+        return _erro(e)
+
+    grupos = _garantir_grupos()
+    novo = User.objects.create_user(username=username, password=senha)
+    novo.groups.set([grupos[perfil_alvo]])
+    for c in contas:
+        ContaAutorizada.objects.get_or_create(usuario=novo, conta=c)
+
+    auditoria.registrar_auditoria(
+        request=request,
+        recurso="usuarios",
+        acao="criar",
+        resultado="sucesso",
+        detalhes={"usuario_alvo": novo.username, "papel": perfil_alvo, "contas_email": contas},
+    )
+    return JsonResponse({"usuario": _serializar_usuario(novo)}, status=201)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_usuarios_atualizar(request, uid):
+    User = get_user_model()
+    alvo = User.objects.filter(id=uid).first()
+    if alvo is None:
+        return JsonResponse({"erro": "nao_encontrado", "mensagem": "Usuário não encontrado."}, status=404)
+
+    dados = _ler_payload(request)
+    papel_anterior = papel(alvo) or ""
+    ativo_anterior = alvo.is_active
+    contas_anteriores = sorted(alvo.contas_email.values_list("conta", flat=True))
+
+    perfil_novo = (dados.get("papel") or papel_anterior).strip()
+    if perfil_novo not in PAPEIS:
+        return JsonResponse({"erro": "papel", "mensagem": "Perfil inválido."}, status=400)
+
+    ativo_raw = dados.get("is_active", alvo.is_active)
+    if isinstance(ativo_raw, str):
+        ativo_novo = ativo_raw.strip().lower() in ("1", "true", "sim", "yes", "on")
+    else:
+        ativo_novo = bool(ativo_raw)
+
+    if alvo.id == request.user.id:
+        if not ativo_novo:
+            return JsonResponse(
+                {"erro": "auto_desativacao", "mensagem": "Não é permitido desativar o próprio usuário."},
+                status=400,
+            )
+        if perfil_novo != "administrador":
+            return JsonResponse(
+                {
+                    "erro": "auto_rebaixamento",
+                    "mensagem": "Não é permitido remover o perfil administrador do próprio usuário.",
+                },
+                status=400,
+            )
+
+    senha_nova = dados.get("senha") or ""
+    try:
+        if senha_nova:
+            validate_password(senha_nova, user=alvo)
+        contas_novas = (
+            _normalizar_contas(dados.get("contas_email"))
+            if "contas_email" in dados
+            else contas_anteriores
+        )
+    except ValidationError as e:
+        return JsonResponse({"erro": "senha", "mensagem": "; ".join(e.messages)}, status=400)
+    except ErroConsole as e:
+        return _erro(e)
+
+    grupos = _garantir_grupos()
+    alvo.is_active = ativo_novo
+    if alvo.is_superuser and perfil_novo != "administrador":
+        alvo.is_superuser = False
+    if senha_nova:
+        alvo.set_password(senha_nova)
+    alvo.save()
+
+    outros_grupos = list(alvo.groups.exclude(name__in=PAPEIS))
+    alvo.groups.set(outros_grupos + [grupos[perfil_novo]])
+
+    ContaAutorizada.objects.filter(usuario=alvo).exclude(conta__in=contas_novas).delete()
+    for c in contas_novas:
+        ContaAutorizada.objects.get_or_create(usuario=alvo, conta=c)
+
+    auditoria.registrar_auditoria(
+        request=request,
+        recurso="usuarios",
+        acao="atualizar",
+        resultado="sucesso",
+        detalhes={
+            "usuario_alvo": alvo.username,
+            "antes": {"papel": papel_anterior, "is_active": ativo_anterior, "contas_email": contas_anteriores},
+            "depois": {"papel": perfil_novo, "is_active": ativo_novo, "contas_email": sorted(contas_novas)},
+            "senha_redefinida": bool(senha_nova),
+        },
+    )
+    item = _serializar_usuario(alvo)
+    item["eh_proprio"] = alvo.id == request.user.id
+    return JsonResponse({"usuario": item})

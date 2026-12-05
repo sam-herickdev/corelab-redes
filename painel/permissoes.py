@@ -48,8 +48,8 @@ def _api(request):
     return request.path.startswith("/api/")
 
 
-def exige(permissao=None):
-    """Exige sessão válida, um perfil e (opcionalmente) a permissão da operação."""
+def exige(permissao=None, papeis=None):
+    """Exige sessão válida, um perfil autorizado e (opcionalmente) a permissão da operação."""
 
     def decorador(view):
         @wraps(view)
@@ -65,7 +65,22 @@ def exige(permissao=None):
                 if request.COOKIES.get(settings.SESSION_COOKIE_NAME):
                     params["expirada"] = "1"  # havia cookie de sessão, mas não vale mais
                 return redirect(f"{reverse('login')}?{urlencode(params)}")
-            if papel(u) is None or (permissao and not u.has_perm(permissao)):
+            papel_atual = papel(u)
+            negado_papel = papel_atual is None or (papeis is not None and papel_atual not in papeis)
+            negado_perm = bool(permissao and not u.has_perm(permissao))
+            if negado_papel or negado_perm:
+                from .auditoria import registrar_auditoria
+
+                registrar_auditoria(
+                    request=request,
+                    recurso=request.path,
+                    acao=request.method.lower(),
+                    resultado="negado",
+                    detalhes={
+                        "permissao": permissao or "",
+                        "papeis_permitidos": list(papeis) if papeis else [],
+                    },
+                )
                 if _api(request):
                     return JsonResponse(
                         {"erro": "negado", "mensagem": "Seu perfil não permite esta operação."}, status=403

@@ -1,11 +1,10 @@
-from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from . import views as v
 
 urlpatterns = [
     path("login/", v.Entrar.as_view(), name="login"),
-    path("sair/", auth_views.LogoutView.as_view(next_page="/login/?saiu=1"), name="sair"),
+    path("sair/", v.sair, name="sair"),
     path("", v.pagina_visao_geral, name="visao-geral"),
     path("servicos/", v.pagina_servicos, name="servicos"),
     path("arquivos/", v.pagina_arquivos, name="arquivos"),
@@ -13,6 +12,8 @@ urlpatterns = [
     path("email/", v.pagina_email, name="email"),
     path("ssh/", v.pagina_ssh, name="ssh"),
     path("logs/", v.pagina_logs, name="logs"),
+    path("auditoria/", v.pagina_auditoria, name="auditoria"),
+    path("usuarios/", v.pagina_usuarios, name="usuarios"),
     # API JSON (usada pelo JavaScript das páginas)
     path("api/visao-geral/", v.api_visao_geral),
     path("api/http/testar/", v.api_http_testar),
@@ -28,4 +29,10 @@ urlpatterns = [
     path("api/ssh/hostname/alterar/", v.api_ssh_hostname_alterar),
     path("api/ssh/hostname/restaurar/", v.api_ssh_hostname_restaurar),
     path("api/logs/", v.api_logs),
+    path("api/auditoria/", v.api_auditoria_listar),
+    path("api/tarefas/", v.api_tarefas_listar),
+    path("api/tarefas/<uuid:tarefa_id>/", v.api_tarefa_detalhe),
+    path("api/usuarios/", v.api_usuarios_listar),
+    path("api/usuarios/criar/", v.api_usuarios_criar),
+    path("api/usuarios/<int:uid>/atualizar/", v.api_usuarios_atualizar),
 ]
