@@ -70,10 +70,20 @@ def url_publicada(nome):
     return settings.HTTP_URL_ARQUIVOS + urllib.parse.quote(nome)
 
 
+def _listar_nomes(ftp):
+    """Lista nomes no diretório atual; trata 550 (diretório vazio no vsftpd) como lista vazia."""
+    try:
+        return ftp.nlst()
+    except error_perm as e:
+        if str(e).startswith("550"):
+            return []
+        raise
+
+
 def listar():
     itens = []
     with conexao() as ftp:
-        for nome in sorted(ftp.nlst())[:200]:
+        for nome in sorted(_listar_nomes(ftp))[:200]:
             nome = os.path.basename(nome)
             if not NOME_VALIDO.match(nome):
                 continue
@@ -108,7 +118,7 @@ def enviar(nome, arquivo, tamanho, progresso=None):
             progresso(enviado * 100 / max(tamanho, 1))
 
     with conexao() as ftp:
-        existia = nome in [os.path.basename(n) for n in ftp.nlst()]
+        existia = nome in [os.path.basename(n) for n in _listar_nomes(ftp)]
         resposta = ftp.storbinary(f"STOR {nome}", arquivo, blocksize=65536, callback=contar)
     return {"resposta": resposta, "substituiu": existia}
 

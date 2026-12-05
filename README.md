@@ -14,7 +14,7 @@ pelo navegador do Ubuntu (192.168.100.20) na rede interna `lab`.
 ## Perfis e permissões
 | Perfil | Consulta | Enviar arquivo | Enviar e-mail | Alterar hostname |
 |---|---|---|---|---|
-| administrador | tudo | sim | sim (qualquer conta) | sim |
+| administrador | tudo | sim | sim (contas autorizadas) | sim |
 | operador | tudo | sim | sim (contas autorizadas) | não |
 | leitor | tudo | não | não | não |
 

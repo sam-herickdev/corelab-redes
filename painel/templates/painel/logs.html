@@ -32,7 +32,7 @@ document.getElementById("form-logs").addEventListener("submit", async (ev) => {
     const r = await api("/api/logs/?" + p);
     saida.textContent = r.linhas.length ? r.linhas.join("\n") : "(nenhuma linha encontrada)";
     document.getElementById("meta-logs").textContent = "Fonte: " + r.origem + " · " + r.linhas.length +
-      " linha(s) · limite " + r.limite + " · consultado às " + fmtHora(Date.now());
+      " linha(s) · limite " + r.limite + " · consultado às " + fmtHora(Date.now() / 1000);
   } catch (e) {
     saida.textContent = "(sem dados)";
     document.getElementById("meta-logs").textContent = "";

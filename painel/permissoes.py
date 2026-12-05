@@ -21,9 +21,9 @@ def papel(user):
 
 
 def contas_permitidas(user):
-    """Chaves das contas de e-mail que o usuário pode abrir (administrador: todas)."""
-    if papel(user) == "administrador":
-        return list(settings.CONTAS_EMAIL)
+    """Chaves das contas de e-mail explicitamente atribuídas ao usuário (inclusive administrador)."""
+    if not user.is_authenticated:
+        return []
     concedidas = user.contas_email.values_list("conta", flat=True)
     return [c for c in concedidas if c in settings.CONTAS_EMAIL]
 

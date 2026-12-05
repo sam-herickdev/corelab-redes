@@ -17,7 +17,7 @@ import uuid
 
 BASE = os.environ.get("CONSOLE_URL", "http://192.168.100.10:8000")
 USUARIOS = {
-    "adm": (os.environ.get("ADM_USER", "victor"), os.environ.get("ADM_PASS", "")),
+    "adm": (os.environ.get("ADM_USER", "administrador"), os.environ.get("ADM_PASS", "")),
     "op": (os.environ.get("OP_USER", "operador1"), os.environ.get("OP_PASS", "")),
     "lei": (os.environ.get("LEI_USER", "leitor1"), os.environ.get("LEI_PASS", "")),
 }
