@@ -143,9 +143,9 @@ function desenhar(d) {
   } catch (e) { console.error("falha ao atualizar os gráficos", e); }
 }
 
-async function atualizar() { desenhar(await api("/api/visao-geral/")); }
+async function atualizar(polling = false) { desenhar(await api("/api/visao-geral/", {polling})); }
 
-document.getElementById("atualizar").addEventListener("click", () => atualizar().catch(() => {}));
+document.getElementById("atualizar").addEventListener("click", () => atualizar(false).catch(() => {}));
 for (const b of document.querySelectorAll("[data-aba]")) {
   b.addEventListener("click", () => {
     aba = b.dataset.aba;

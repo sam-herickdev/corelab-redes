@@ -52,21 +52,24 @@ function comunicacaoOk() {
   faixa("");
   notificar("ok", "Comunicação restabelecida.");
 }
+let redirecionandoSessao = false;
 function sessaoExpirada() {
+  if (redirecionandoSessao) return;
+  redirecionandoSessao = true;
   faixa("Sua sessão expirou. Redirecionando para o login…", "aviso");
-  setTimeout(() => {
-    location.href = "/login/?expirada=1&next=" + encodeURIComponent(location.pathname);
-  }, 1500);
+  location.href = "/login/?expirada=1";
 }
 
 /* ---- chamadas à API (timeout, CSRF, tratamento de 401/403/erros) ---- */
 async function api(url, opcoes = {}) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), opcoes.timeout || 20000);
+  const headers = {"X-CSRFToken": CSRF, "Accept": "application/json"};
+  if (opcoes.polling) headers["X-Console-Polling"] = "1";
   try {
     const r = await fetch(url, {
       method: opcoes.metodo || "GET", body: opcoes.corpo, credentials: "same-origin",
-      headers: {"X-CSRFToken": CSRF, "Accept": "application/json"}, signal: ctl.signal});
+      headers, signal: ctl.signal});
     let dados = null;
     try { dados = await r.json(); } catch (_) { /* resposta sem JSON */ }
     comunicacaoOk();
@@ -125,10 +128,10 @@ function renderOperacoes(alvo, ops) {
   }
 }
 function sondar(fn, ms) {
-  const ciclo = async () => {
-    if (!document.hidden) { try { await fn(); } catch (_) { /* já notificado por api() */ } }
-    setTimeout(ciclo, ms);
+  const ciclo = async (primeiro) => {
+    if (!document.hidden) { try { await fn(!primeiro); } catch (_) { /* já notificado por api() */ } }
+    setTimeout(() => ciclo(false), ms);
   };
-  ciclo();
+  ciclo(true);
 }
 function mostrarErroCampo(id, texto) { document.getElementById(id).textContent = texto || ""; }

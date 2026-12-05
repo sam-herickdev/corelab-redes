@@ -1,5 +1,7 @@
 """Backend do console: páginas e API JSON. Cada rota declara a permissão exigida."""
 
+import time
+
 from django.conf import settings
 from django.contrib.auth import views as auth_views
 from django.http import FileResponse, HttpResponse, JsonResponse
@@ -7,6 +9,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from . import seguranca
 from .integracao import correio, ftp, logs, metricas, operacoes, servicos, ssh
 from .integracao.erros import ErroConsole
 from .models import AlteracaoHostname
@@ -49,6 +52,32 @@ def _usuario(request):
 class Entrar(auth_views.LoginView):
     template_name = "painel/login.html"
     redirect_authenticated_user = True
+
+    def post(self, request, *args, **kwargs):
+        ip = seguranca.obter_ip_cliente(request)
+        username = request.POST.get("username", "")
+        if seguranca.esta_bloqueado(ip, username):
+            form = self.get_form_class()(request)
+            contexto = self.get_context_data(
+                form=form,
+                erro_bloqueio="Muitas tentativas de login. Aguarde alguns minutos e tente novamente.",
+            )
+            return self.render_to_response(contexto, status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        ip = seguranca.obter_ip_cliente(self.request)
+        seguranca.limpar_falhas(ip, form.get_user().username)
+        resposta = super().form_valid(form)
+        agora = time.time()
+        self.request.session["sessao_inicio"] = agora
+        self.request.session["sessao_ultima_atividade"] = agora
+        return resposta
+
+    def form_invalid(self, form):
+        ip = seguranca.obter_ip_cliente(self.request)
+        seguranca.registrar_falha(ip, self.request.POST.get("username", ""))
+        return super().form_invalid(form)
 
 
 @exige()

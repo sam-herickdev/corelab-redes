@@ -51,6 +51,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "painel.middleware.ControleSessaoMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -99,16 +100,29 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
 
-# --- Sessão e cookies --------------------------------------------------------
+# --- Sessão, cookies, rate limiting e segurança HTTPS ------------------------
 HTTPS = env_bool("CONSOLE_HTTPS", False)
-SESSION_COOKIE_AGE = int(env("CONSOLE_SESSAO_SEGUNDOS", 1800))  # 30 min sem uso
-SESSION_SAVE_EVERY_REQUEST = True  # renova o prazo a cada requisição
+SESSAO_INATIVIDADE_SEGUNDOS = int(env("CONSOLE_SESSAO_INATIVIDADE_SEGUNDOS", 1800))  # 30 min sem uso
+SESSAO_ABSOLUTA_SEGUNDOS = int(env("CONSOLE_SESSAO_ABSOLUTA_SEGUNDOS", 14400))  # 4 h teto absoluto
+SESSION_COOKIE_AGE = SESSAO_ABSOLUTA_SEGUNDOS
+SESSION_SAVE_EVERY_REQUEST = False  # controle fino feito por ControleSessaoMiddleware
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = HTTPS
 CSRF_COOKIE_SECURE = HTTPS
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+if HTTPS:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = int(env("CONSOLE_HSTS_SECONDS", 3600))
+    SECURE_SSL_REDIRECT = env_bool("CONSOLE_SSL_REDIRECT", False)
+
+LOGIN_MAX_TENTATIVAS = int(env("CONSOLE_LOGIN_MAX_TENTATIVAS", 5))
+LOGIN_JANELA_SEGUNDOS = int(env("CONSOLE_LOGIN_JANELA_SEGUNDOS", 300))
+LOGIN_BLOQUEIO_SEGUNDOS = int(env("CONSOLE_LOGIN_BLOQUEIO_SEGUNDOS", 300))
+
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "visao-geral"
 LOGOUT_REDIRECT_URL = "login"

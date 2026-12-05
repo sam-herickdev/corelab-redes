@@ -89,9 +89,9 @@ async function verificar(nome) {
   } catch (e) { notificar("erro", e.message); }
   operacoes();
 }
-async function operacoes() {
+async function operacoes(polling = false) {
   try { renderOperacoes(document.getElementById("operacoes"),
-      (await api("/api/operacoes/")).operacoes); } catch (_) {}
+      (await api("/api/operacoes/", {polling})).operacoes); } catch (_) {}
 }
 function enviar(form) {
   return new Promise((resolve, reject) => {
@@ -142,7 +142,7 @@ if (form) form.addEventListener("submit", async (ev) => {
   }
 });
 document.getElementById("btn-listar").addEventListener("click", listar);
-listar(); operacoes();
+listar();
 sondar(operacoes, 5000);
 </script>
 {% endblock %}

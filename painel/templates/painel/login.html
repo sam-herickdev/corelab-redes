@@ -10,9 +10,10 @@
 <main class="login card">
   <h1>Console integrado de serviços</h1>
   <p class="mudo">Redes de Computadores II · N2 · Parte 1</p>
-  {% if request.GET.expirada %}<div class="alerta aviso" role="alert">Sua sessão expirou. Entre
+  {% if request.GET.expirada %}<div class="alerta aviso" role="alert">Sua sessão expirou. Faça login
     novamente.</div>{% endif %}
   {% if request.GET.saiu %}<div class="alerta ok" role="status">Você saiu do console.</div>{% endif %}
+  {% if erro_bloqueio %}<div class="alerta erro" role="alert">{{ erro_bloqueio }}</div>{% endif %}
   {% if form.errors %}<div class="alerta erro" role="alert">Usuário ou senha inválidos. Confira e tente
     novamente.</div>{% endif %}
   <form method="post">

@@ -68,8 +68,8 @@ function status() {
   el.textContent = velho ? "⚠ Dados desatualizados — última coleta às " + fmtHora(c.coletado_em)
                          : "● Atualizado há " + idade(idadeAtual) + " · " + fmtHora(c.coletado_em);
 }
-async function atualizar() {
-  ultimo = await api("/api/visao-geral/"); recebidoEm = Date.now();
+async function atualizar(polling = false) {
+  ultimo = await api("/api/visao-geral/", {polling}); recebidoEm = Date.now();
   for (const a of ["http", "ftp", "email", "ssh"]) linhas(ultimo, a);
   status();
 }
