@@ -3,62 +3,245 @@
 {% block conteudo %}
 <h2>Serviços de {{ servidor.nome }} · {{ servidor.ip }}</h2>
 <p id="status" class="status" role="status">Aguardando a primeira coleta…</p>
+
+<section class="card" id="painel-tarefa" hidden aria-live="polite" style="margin-bottom:12px">
+  <div class="linha">
+    <div>
+      <strong>Acompanhamento da tarefa:</strong>
+      <code id="tarefa-id">—</code> · <span id="tarefa-desc">—</span>
+    </div>
+    <span id="tarefa-estado"></span>
+  </div>
+  <p id="tarefa-msg" class="mudo" style="margin:6px 0 0"></p>
+</section>
+
 <div class="abas" role="tablist" aria-label="Protocolos">
   <button role="tab" data-aba="http" aria-selected="true">HTTP</button>
   <button role="tab" data-aba="ftp" aria-selected="false">FTP</button>
   <button role="tab" data-aba="email" aria-selected="false">E-mail</button>
   <button role="tab" data-aba="ssh" aria-selected="false">SSH</button>
 </div>
+
 <section class="card" data-painel="http">
   <h3>Apache · HTTP</h3>
-  <div class="rolagem"><table><thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th>
-    </tr></thead>
-    <tbody data-tabela="http"></tbody></table></div>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th></tr></thead>
+      <tbody data-tabela="http"></tbody>
+    </table>
+  </div>
+  {% if papel == 'administrador' or papel == 'operador' %}
+  <div class="linha" style="margin-top:12px">
+    <button class="btn pequeno" type="button" data-ciclo-srv="apache2" data-ciclo-acao="iniciar">Iniciar Apache</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="apache2" data-ciclo-acao="reiniciar">Reiniciar Apache</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="apache2" data-ciclo-acao="parar">Parar Apache</button>
+  </div>
+  {% endif %}
   <h3 style="margin-top:14px">Teste HTTP sob demanda</h3>
   <button id="btn-http" class="btn">Testar agora</button>
   <a class="btn sec" href="{{ url_site }}" target="_blank" rel="noopener">Abrir o site</a>
   <a class="btn sec" href="{{ url_arquivos }}" target="_blank" rel="noopener">Arquivos publicados</a>
   <p id="res-http" class="mudo" role="status">Nenhum teste executado nesta página.</p>
 </section>
+
 <section class="card" data-painel="ftp" hidden>
   <h3>vsftpd · FTP</h3>
-  <div class="rolagem"><table><thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th>
-    </tr></thead>
-    <tbody data-tabela="ftp"></tbody></table></div>
-  <p><a class="btn" href="{% url 'arquivos' %}">Ir para Arquivos</a></p>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th></tr></thead>
+      <tbody data-tabela="ftp"></tbody>
+    </table>
+  </div>
+  {% if papel == 'administrador' or papel == 'operador' %}
+  <div class="linha" style="margin-top:12px">
+    <button class="btn pequeno" type="button" data-ciclo-srv="vsftpd" data-ciclo-acao="iniciar">Iniciar vsftpd</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="vsftpd" data-ciclo-acao="reiniciar">Reiniciar vsftpd</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="vsftpd" data-ciclo-acao="parar">Parar vsftpd</button>
+  </div>
+  {% endif %}
+  {% if papel == 'administrador' %}
+  <div style="margin-top:16px" data-cfg-bloco="vsftpd">
+    <h3>Configuração básica · vsftpd (<code>max_clients</code>)</h3>
+    <p class="mudo">Valor atual: <strong data-cfg-atual="vsftpd">—</strong> · Faixa permitida: 5 a 200 conexões</p>
+    <form data-cfg-form="vsftpd" class="linha" novalidate>
+      <div>
+        <label for="cfg-vsftpd">Limite de conexões (<code>max_clients</code>)</label>
+        <input type="number" id="cfg-vsftpd" min="5" max="200" required>
+      </div>
+      <button class="btn" type="submit">Aplicar com backup</button>
+      <button class="btn sec" type="button" data-cfg-ler="vsftpd">Recarregar</button>
+    </form>
+    <div class="linha" style="margin-top:8px">
+      <div>
+        <label for="bkp-vsftpd">Backups disponíveis</label>
+        <select id="bkp-vsftpd"></select>
+      </div>
+      <button class="btn sec pequeno" type="button" data-cfg-restaurar="vsftpd">Restaurar backup</button>
+    </div>
+    <p class="campo-erro" id="erro-cfg-vsftpd" role="alert"></p>
+  </div>
+  {% endif %}
+  <p style="margin-top:12px"><a class="btn sec" href="{% url 'arquivos' %}">Ir para Arquivos</a></p>
 </section>
+
 <section class="card" data-painel="email" hidden>
-  <h3>Postfix (SMTP) e Dovecot (IMAP)</h3>
-  <div class="rolagem"><table><thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th>
-    </tr></thead>
-    <tbody data-tabela="email"></tbody></table></div>
-  <p class="mudo">Estado "ativo" não substitui o teste de protocolo: confira também o banner.</p>
-  <p><a class="btn" href="{% url 'email' %}">Ir para E-mail</a></p>
+  <h3>Postfix · SMTP</h3>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th></tr></thead>
+      <tbody data-tabela="postfix"></tbody>
+    </table>
+  </div>
+  {% if papel == 'administrador' or papel == 'operador' %}
+  <div class="linha" style="margin-top:12px">
+    <button class="btn pequeno" type="button" data-ciclo-srv="postfix" data-ciclo-acao="iniciar">Iniciar Postfix</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="postfix" data-ciclo-acao="reiniciar">Reiniciar Postfix</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="postfix" data-ciclo-acao="parar">Parar Postfix</button>
+  </div>
+  {% endif %}
+  <div style="margin-top:14px">
+    <div class="linha">
+      <h3>Fila de mensagens do Postfix</h3>
+      <button id="btn-fila" class="btn sec pequeno" type="button">Atualizar fila</button>
+    </div>
+    <p id="fila-resumo" class="mudo">Clique em "Atualizar fila" para consultar.</p>
+    <pre class="log" id="fila-saida" hidden></pre>
+  </div>
+  {% if papel == 'administrador' %}
+  <div style="margin-top:16px" data-cfg-bloco="postfix">
+    <h3>Configuração básica · Postfix (<code>message_size_limit</code>)</h3>
+    <p class="mudo">Valor atual: <strong data-cfg-atual="postfix">—</strong> · Faixa permitida: 1048576 (1 MB) a 52428800 (50 MB) bytes</p>
+    <form data-cfg-form="postfix" class="linha" novalidate>
+      <div>
+        <label for="cfg-postfix">Tamanho máximo da mensagem (bytes)</label>
+        <input type="number" id="cfg-postfix" min="1048576" max="52428800" step="1048576" required>
+      </div>
+      <button class="btn" type="submit">Aplicar com backup</button>
+      <button class="btn sec" type="button" data-cfg-ler="postfix">Recarregar</button>
+    </form>
+    <div class="linha" style="margin-top:8px">
+      <div>
+        <label for="bkp-postfix">Backups disponíveis</label>
+        <select id="bkp-postfix"></select>
+      </div>
+      <button class="btn sec pequeno" type="button" data-cfg-restaurar="postfix">Restaurar backup</button>
+    </div>
+    <p class="campo-erro" id="erro-cfg-postfix" role="alert"></p>
+  </div>
+  {% endif %}
+
+  <hr style="margin:20px 0;border:0;border-top:1px solid #d0d7de">
+
+  <h3>Dovecot · IMAP</h3>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th></tr></thead>
+      <tbody data-tabela="dovecot"></tbody>
+    </table>
+  </div>
+  {% if papel == 'administrador' or papel == 'operador' %}
+  <div class="linha" style="margin-top:12px">
+    <button class="btn pequeno" type="button" data-ciclo-srv="dovecot" data-ciclo-acao="iniciar">Iniciar Dovecot</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="dovecot" data-ciclo-acao="reiniciar">Reiniciar Dovecot</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="dovecot" data-ciclo-acao="parar">Parar Dovecot</button>
+  </div>
+  {% endif %}
+  {% if papel == 'administrador' %}
+  <div style="margin-top:16px" data-cfg-bloco="dovecot">
+    <h3>Configuração básica · Dovecot (<code>mail_max_userip_connections</code>)</h3>
+    <p class="mudo">Valor atual: <strong data-cfg-atual="dovecot">—</strong> · Faixa permitida: 5 a 100 conexões</p>
+    <form data-cfg-form="dovecot" class="linha" novalidate>
+      <div>
+        <label for="cfg-dovecot">Limite de conexões IMAP por IP</label>
+        <input type="number" id="cfg-dovecot" min="5" max="100" required>
+      </div>
+      <button class="btn" type="submit">Aplicar com backup</button>
+      <button class="btn sec" type="button" data-cfg-ler="dovecot">Recarregar</button>
+    </form>
+    <div class="linha" style="margin-top:8px">
+      <div>
+        <label for="bkp-dovecot">Backups disponíveis</label>
+        <select id="bkp-dovecot"></select>
+      </div>
+      <button class="btn sec pequeno" type="button" data-cfg-restaurar="dovecot">Restaurar backup</button>
+    </div>
+    <p class="campo-erro" id="erro-cfg-dovecot" role="alert"></p>
+  </div>
+  {% endif %}
+  <p class="mudo" style="margin-top:12px">Estado "ativo" não substitui o teste de protocolo: confira também o banner.</p>
+  <p><a class="btn sec" href="{% url 'email' %}">Ir para E-mail</a></p>
 </section>
+
 <section class="card" data-painel="ssh" hidden>
   <h3>OpenSSH · SSH</h3>
-  <div class="rolagem"><table><thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th>
-    </tr></thead>
-    <tbody data-tabela="ssh"></tbody></table></div>
-  <p><a class="btn" href="{% url 'ssh' %}">Ir para Acesso SSH</a></p>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Serviço</th><th>Estado</th><th>Porta</th><th>Último teste</th></tr></thead>
+      <tbody data-tabela="ssh"></tbody>
+    </table>
+  </div>
+  {% if papel == 'administrador' or papel == 'operador' %}
+  <div class="linha" style="margin-top:12px">
+    <button class="btn pequeno" type="button" data-ciclo-srv="ssh" data-ciclo-acao="iniciar">Iniciar SSH</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="ssh" data-ciclo-acao="reiniciar">Reiniciar SSH</button>
+    <button class="btn sec pequeno" type="button" data-ciclo-srv="ssh" data-ciclo-acao="parar">Parar SSH</button>
+  </div>
+  <p class="mudo">O controle de ciclo de vida do SSH usa o agente local independente (127.0.0.1:8765), permitindo reiniciar o SSH mesmo após pará-lo.</p>
+  {% endif %}
+  {% if papel == 'administrador' %}
+  <div style="margin-top:16px" data-cfg-bloco="ssh">
+    <h3>Configuração básica · OpenSSH (<code>MaxAuthTries</code>)</h3>
+    <p class="mudo">Valor atual: <strong data-cfg-atual="ssh">—</strong> · Faixa permitida: 2 a 10 tentativas (drop-in <code>20-console-params.conf</code>; validado com <code>sshd -t</code> e teste de nova conexão)</p>
+    <form data-cfg-form="ssh" class="linha" novalidate>
+      <div>
+        <label for="cfg-ssh">Máximo de tentativas de autenticação (<code>MaxAuthTries</code>)</label>
+        <input type="number" id="cfg-ssh" min="2" max="10" required>
+      </div>
+      <button class="btn" type="submit">Aplicar com backup</button>
+      <button class="btn sec" type="button" data-cfg-ler="ssh">Recarregar</button>
+    </form>
+    <div class="linha" style="margin-top:8px">
+      <div>
+        <label for="bkp-ssh">Backups disponíveis</label>
+        <select id="bkp-ssh"></select>
+      </div>
+      <button class="btn sec pequeno" type="button" data-cfg-restaurar="ssh">Restaurar backup</button>
+    </div>
+    <p class="campo-erro" id="erro-cfg-ssh" role="alert"></p>
+  </div>
+  {% endif %}
+  <p style="margin-top:12px"><a class="btn sec" href="{% url 'ssh' %}">Ir para Acesso SSH</a></p>
 </section>
+
+<dialog id="dlg-confirmar" aria-labelledby="conf-titulo">
+  <h3 id="conf-titulo">Confirmar operação</h3>
+  <p id="conf-resumo"></p>
+  <p id="conf-consequencia" class="mudo"></p>
+  <form method="dialog">
+    <button class="btn sec" value="nao">Cancelar</button>
+    <button class="btn" value="sim">Confirmar execução</button>
+  </form>
+</dialog>
 {% endblock %}
 {% block scripts %}
 <script>
-let ultimo = null, recebidoEm = 0;
-function linhas(d, aba) {
-  const corpo = document.querySelector('[data-tabela="' + aba + '"]');
+const SERVIDOR_NOME = "{{ servidor.nome|escapejs }} · {{ servidor.ip|escapejs }}";
+const EH_ADMIN = {{ papel|yesno:"true,false" }} && "{{ papel|escapejs }}" === "administrador";
+let ultimo = null, recebidoEm = 0, tarefaTimer = null;
+
+function renderLinhas(corpo, lista, agora) {
   corpo.replaceChildren();
-  for (const s of d.servicos.filter((x) => x.aba === aba)) {
+  for (const s of lista) {
     const t = s.teste || {};
     corpo.append(h("tr", {},
       h("td", {}, h("strong", {}, s.rotulo), h("br"), h("small", {}, s.unidade)),
       h("td", {}, selo(s.estado), h("br"), h("small", {}, s.detalhe)),
       h("td", {}, s.porta),
       h("td", {}, t.ok ? "✔ " + t.ms + " ms" : "✖ " + (t.erro || "banner inesperado"),
-        h("br"), h("small", {}, "há " + idade(d.agora - s.teste_em) + " · " + (t.banner || "")))));
+        h("br"), h("small", {}, "há " + idade(agora - s.teste_em) + " · " + (t.banner || "")))));
   }
 }
+
 function status() {
   const el = document.getElementById("status");
   if (!ultimo || !ultimo.metricas) return;
@@ -68,19 +251,215 @@ function status() {
   el.textContent = velho ? "⚠ Dados desatualizados — última coleta às " + fmtHora(c.coletado_em)
                          : "● Atualizado há " + idade(idadeAtual) + " · " + fmtHora(c.coletado_em);
 }
+
 async function atualizar(polling = false) {
   ultimo = await api("/api/visao-geral/", {polling}); recebidoEm = Date.now();
-  for (const a of ["http", "ftp", "email", "ssh"]) linhas(ultimo, a);
+  renderLinhas(document.querySelector('[data-tabela="http"]'),
+    ultimo.servicos.filter((x) => x.chave === "apache"), ultimo.agora);
+  renderLinhas(document.querySelector('[data-tabela="ftp"]'),
+    ultimo.servicos.filter((x) => x.chave === "vsftpd"), ultimo.agora);
+  renderLinhas(document.querySelector('[data-tabela="postfix"]'),
+    ultimo.servicos.filter((x) => x.chave === "postfix"), ultimo.agora);
+  renderLinhas(document.querySelector('[data-tabela="dovecot"]'),
+    ultimo.servicos.filter((x) => x.chave === "dovecot"), ultimo.agora);
+  renderLinhas(document.querySelector('[data-tabela="ssh"]'),
+    ultimo.servicos.filter((x) => x.chave === "ssh"), ultimo.agora);
   status();
 }
+
+function confirmarOperacao(titulo, resumo, consequencia) {
+  return new Promise((resolve) => {
+    const dlg = document.getElementById("dlg-confirmar");
+    document.getElementById("conf-titulo").textContent = titulo;
+    document.getElementById("conf-resumo").textContent = resumo;
+    document.getElementById("conf-consequencia").textContent = consequencia;
+    dlg.returnValue = "";
+    dlg.addEventListener("close", () => resolve(dlg.returnValue === "sim"), {once: true});
+    dlg.showModal();
+  });
+}
+
+function seloTarefa(estado) {
+  const mapa = {
+    solicitada: ["↻", "Solicitada", "info"],
+    em_execucao: ["↻", "Em execução", "info"],
+    concluida: ["✔", "Concluída", "ok"],
+    falha: ["✖", "Falha", "erro"],
+    resultado_desconhecido: ["?", "Resultado desconhecido", "aviso"]
+  };
+  const [simbolo, texto, cor] = mapa[estado] || ["?", estado, "aviso"];
+  return h("span", {class: "selo " + cor}, simbolo + " " + texto);
+}
+
+function acompanharTarefa(tarefa, aoFinalizar) {
+  const painel = document.getElementById("painel-tarefa");
+  painel.hidden = false;
+  document.getElementById("tarefa-id").textContent = tarefa.id;
+  document.getElementById("tarefa-desc").textContent = tarefa.servico + " · " + tarefa.acao;
+  document.getElementById("tarefa-estado").replaceChildren(seloTarefa(tarefa.estado));
+  document.getElementById("tarefa-msg").textContent = tarefa.mensagem || "Aguardando execução…";
+  if (tarefaTimer) clearTimeout(tarefaTimer);
+
+  const verificar = async () => {
+    try {
+      const t = await api("/api/tarefas/" + encodeURIComponent(tarefa.id) + "/", {polling: true});
+      document.getElementById("tarefa-estado").replaceChildren(seloTarefa(t.estado));
+      document.getElementById("tarefa-msg").textContent = t.mensagem || "";
+      if (t.estado === "solicitada" || t.estado === "em_execucao") {
+        tarefaTimer = setTimeout(verificar, 1200);
+        return;
+      }
+      if (t.estado === "concluida") notificar("ok", t.mensagem || "Tarefa concluída.");
+      else if (t.estado === "resultado_desconhecido") notificar("aviso", t.mensagem || "Resultado desconhecido.");
+      else notificar("erro", t.mensagem || "A tarefa falhou.");
+      atualizar(false).catch(() => {});
+      if (aoFinalizar) aoFinalizar(t);
+    } catch (e) {
+      notificar("erro", e.message);
+    }
+  };
+  tarefaTimer = setTimeout(verificar, 800);
+}
+
+const CONSEQUENCIAS = {
+  iniciar: "O serviço será iniciado e validado após a execução.",
+  reiniciar: "Haverá breve interrupção de conexões ativas durante o reinício do serviço.",
+  parar: "O serviço ficará indisponível até ser iniciado novamente pelo painel ou agente."
+};
+
+for (const btn of document.querySelectorAll("[data-ciclo-srv]")) {
+  btn.addEventListener("click", async () => {
+    const srv = btn.dataset.cicloSrv, acao = btn.dataset.cicloAcao;
+    const ok = await confirmarOperacao(
+      "Confirmar ação de serviço",
+      "Servidor: " + SERVIDOR_NOME + " | Serviço: " + srv + " | Ação: " + acao.toUpperCase(),
+      CONSEQUENCIAS[acao] || ""
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/servicos/" + encodeURIComponent(srv) + "/acao/", {acao, confirmado: true});
+      notificar("info", "Tarefa enfileirada (" + srv + " · " + acao + ").");
+      acompanharTarefa(r.tarefa);
+    } catch (e) {
+      notificar("erro", e.message);
+    }
+  });
+}
+
+async function carregarConfig(srv) {
+  const elAtual = document.querySelector('[data-cfg-atual="' + srv + '"]');
+  const sel = document.getElementById("bkp-" + srv);
+  if (!elAtual || !sel) return;
+  mostrarErroCampo("erro-cfg-" + srv, "");
+  try {
+    const d = await api("/api/servicos/config/" + encodeURIComponent(srv) + "/");
+    elAtual.textContent = d.valor_atual != null ? d.valor_atual : "(padrão do sistema)";
+    const inp = document.getElementById("cfg-" + srv);
+    if (inp && d.valor_atual != null && /^\d+$/.test(String(d.valor_atual))) inp.value = d.valor_atual;
+    sel.replaceChildren();
+    if (!d.backups || !d.backups.length) {
+      sel.append(h("option", {value: ""}, "(nenhum backup registrado)"));
+    } else {
+      for (const b of d.backups) sel.append(h("option", {value: b}, b));
+    }
+  } catch (e) {
+    mostrarErroCampo("erro-cfg-" + srv, e.message);
+  }
+}
+
+for (const btn of document.querySelectorAll("[data-cfg-ler]")) {
+  btn.addEventListener("click", () => carregarConfig(btn.dataset.cfgLer));
+}
+
+for (const form of document.querySelectorAll("[data-cfg-form]")) {
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const srv = form.dataset.cfgForm;
+    const inp = document.getElementById("cfg-" + srv);
+    mostrarErroCampo("erro-cfg-" + srv, "");
+    const valor = inp.value.trim();
+    if (!valor) {
+      mostrarErroCampo("erro-cfg-" + srv, "Informe um valor inteiro válido.");
+      return;
+    }
+    const ok = await confirmarOperacao(
+      "Confirmar alteração de configuração",
+      "Servidor: " + SERVIDOR_NOME + " | Serviço: " + srv + " | Novo valor: " + valor,
+      "Será criado backup antes da alteração, com validação de sintaxe e rollback automático em falha."
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/servicos/config/" + encodeURIComponent(srv) + "/aplicar/", {
+        valor: Number(valor), confirmado: true
+      });
+      notificar("info", "Alteração de configuração enfileirada para " + srv + ".");
+      acompanharTarefa(r.tarefa, () => carregarConfig(srv));
+    } catch (e) {
+      mostrarErroCampo("erro-cfg-" + srv, e.message);
+      notificar("erro", e.message);
+    }
+  });
+}
+
+for (const btn of document.querySelectorAll("[data-cfg-restaurar]")) {
+  btn.addEventListener("click", async () => {
+    const srv = btn.dataset.cfgRestaurar;
+    const sel = document.getElementById("bkp-" + srv);
+    const backup = sel ? sel.value : "";
+    mostrarErroCampo("erro-cfg-" + srv, "");
+    if (!backup) {
+      mostrarErroCampo("erro-cfg-" + srv, "Selecione um backup para restaurar.");
+      return;
+    }
+    const ok = await confirmarOperacao(
+      "Confirmar restauração de backup",
+      "Servidor: " + SERVIDOR_NOME + " | Serviço: " + srv + " | Backup: " + backup,
+      "A configuração anterior será restaurada, validada e o serviço será recarregado."
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/servicos/config/" + encodeURIComponent(srv) + "/restaurar/", {
+        backup, confirmado: true
+      });
+      notificar("info", "Restauração enfileirada para " + srv + ".");
+      acompanharTarefa(r.tarefa, () => carregarConfig(srv));
+    } catch (e) {
+      mostrarErroCampo("erro-cfg-" + srv, e.message);
+      notificar("erro", e.message);
+    }
+  });
+}
+
+document.getElementById("btn-fila").addEventListener("click", async () => {
+  const res = document.getElementById("fila-resumo");
+  const out = document.getElementById("fila-saida");
+  res.textContent = "Consultando fila…";
+  try {
+    const d = await api("/api/email/fila/");
+    res.textContent = d.resumo + " (total: " + d.total + ")";
+    out.hidden = false;
+    out.textContent = d.saida || "(vazio)";
+  } catch (e) {
+    res.textContent = "Falha ao consultar fila: " + e.message;
+    out.hidden = true;
+    notificar("erro", e.message);
+  }
+});
+
 for (const b of document.querySelectorAll("[data-aba]")) {
   b.addEventListener("click", () => {
     document.querySelectorAll("[data-aba]").forEach((x) => x.setAttribute("aria-selected", x === b));
     document.querySelectorAll("[data-painel]").forEach((p) => {
       p.hidden = p.dataset.painel !== b.dataset.aba;
     });
+    if (EH_ADMIN) {
+      if (b.dataset.aba === "ftp") carregarConfig("vsftpd");
+      if (b.dataset.aba === "email") { carregarConfig("postfix"); carregarConfig("dovecot"); }
+      if (b.dataset.aba === "ssh") carregarConfig("ssh");
+    }
   });
 }
+
 document.getElementById("btn-http").addEventListener("click", async () => {
   const alvo = document.getElementById("res-http");
   alvo.textContent = "Testando…";
@@ -92,6 +471,7 @@ document.getElementById("btn-http").addEventListener("click", async () => {
         r.duracao_ms + " ms");
   } catch (e) { alvo.textContent = "Falha no teste: " + e.message; notificar("erro", e.message); }
 });
+
 sondar(atualizar, 5000);
 setInterval(status, 1000);
 </script>

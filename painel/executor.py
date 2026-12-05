@@ -149,6 +149,64 @@ def _loop_worker():
             _fila.task_done()
 
 
+def _registrar_handlers_padrao():
+    from .integracao import agente, metricas, ssh
+
+    def _criar_handler_servico(srv, acao_nome):
+        def _exec(tarefa):
+            res = agente.executar_acao_servico(srv, acao_nome)
+            metricas.atualizar_servicos_agora()
+            est = res.get("estado", {})
+            return {
+                "servico": srv,
+                "acao": acao_nome,
+                "estado": est,
+                "mensagem": f"{srv}: {acao_nome} concluído ({est.get('active_state', '?')} / {est.get('sub_state', '?')}).",
+            }
+
+        return _exec
+
+    for srv in agente.SERVICOS_CICLO:
+        for acao_nome in agente.ACOES_CICLO:
+            if (srv, acao_nome) not in _handlers:
+                registrar_handler(srv, acao_nome, _criar_handler_servico(srv, acao_nome))
+
+    def _handler_config_aplicar(tarefa):
+        srv = tarefa.parametros.get("servico", "")
+        valor = tarefa.parametros.get("valor")
+        res = agente.aplicar_config(srv, valor)
+        if srv == "ssh":
+            try:
+                ssh.executar("identificar")
+            except ErroConsole as e:
+                if res.get("backup"):
+                    agente.restaurar_config("ssh", res["backup"])
+                raise ErroConsole(
+                    "Nova conexão SSH não confirmada após aplicar MaxAuthTries; backup restaurado.",
+                    "ssh_verificacao_falhou",
+                ) from e
+        metricas.atualizar_servicos_agora()
+        return {
+            **res,
+            "mensagem": f"{srv}: {res.get('parametro')} alterado para {res.get('atual')} (backup {res.get('backup')}).",
+        }
+
+    def _handler_config_restaurar(tarefa):
+        srv = tarefa.parametros.get("servico", "")
+        backup = tarefa.parametros.get("backup", "")
+        res = agente.restaurar_config(srv, backup)
+        metricas.atualizar_servicos_agora()
+        return {
+            **res,
+            "mensagem": f"{srv}: backup {backup} restaurado (valor atual: {res.get('valor_atual')}).",
+        }
+
+    if ("config", "aplicar") not in _handlers:
+        registrar_handler("config", "aplicar", _handler_config_aplicar)
+    if ("config", "restaurar") not in _handlers:
+        registrar_handler("config", "restaurar", _handler_config_restaurar)
+
+
 def iniciar_executor():
     """Inicia a thread daemon do executor (idempotente)."""
     global _iniciado
@@ -156,6 +214,7 @@ def iniciar_executor():
         if _iniciado:
             return
         _iniciado = True
+    _registrar_handlers_padrao()
     reconciliar_tarefas_pendentes()
     threading.Thread(target=_loop_worker, name="executor-tarefas", daemon=True).start()
     log.info("executor de tarefas persistente iniciado")

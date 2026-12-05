@@ -1,0 +1,16 @@
+[Unit]
+Description=Agente local privilegiado do Console N2 (independente de SSH e Apache)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=/etc/console/agente.env
+ExecStart=/usr/bin/python3 /usr/local/sbin/console-agente.py
+Restart=on-failure
+RestartSec=3
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

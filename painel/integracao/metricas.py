@@ -127,6 +127,16 @@ def iniciar_coletor():
     log.info("coletor iniciado (intervalo %ss)", settings.INTERVALO_COLETA)
 
 
+def atualizar_servicos_agora():
+    """Força atualização imediata do estado e banner dos serviços após uma operação."""
+    try:
+        lista = _verificar_servicos(com_protocolo=True)
+        with _trava:
+            _estado["servicos"] = lista
+    except Exception:
+        log.exception("falha ao atualizar serviços após operação")
+
+
 def instantaneo():
     """Cópia consistente do estado atual para a API."""
     with _trava:

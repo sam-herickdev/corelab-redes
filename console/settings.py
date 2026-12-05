@@ -238,6 +238,10 @@ SSH = {
     "timeout": 8,
 }
 
+# Agente local privilegiado (independente de SSH e Apache, escutando apenas em 127.0.0.1)
+AGENTE_URL = env("CONSOLE_AGENTE_URL", "http://127.0.0.1:8765").rstrip("/")
+AGENTE_TOKEN = env("CONSOLE_AGENTE_TOKEN", "").strip()
+
 # Logs técnicos: serviço -> unidade do journal e/ou arquivo
 LOGS = {
     "apache": {"rotulo": "Apache (acesso)", "arquivo": "/var/log/apache2/access.log"},

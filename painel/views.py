@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from . import auditoria, executor, seguranca
-from .integracao import correio, ftp, logs, metricas, operacoes, servicos, ssh
+from .integracao import agente, correio, ftp, logs, metricas, operacoes, servicos, ssh
 from .integracao.erros import ErroConsole
 from .models import AlteracaoHostname, ContaAutorizada, RegistroAuditoria, TarefaOperacional
 from .permissoes import PAPEIS, contas_permitidas, exige, papel
@@ -208,6 +208,123 @@ def api_http_testar(request):
 @require_GET
 def api_operacoes(request):
     return JsonResponse({"operacoes": operacoes.recentes(_usuario(request))})
+
+
+# --- Ciclo de vida e configurações de serviços (via agente local + executor) -------------
+@exige(papeis=("administrador", "operador"))
+@require_POST
+def api_servico_acao(request, servico):
+    dados = _ler_payload(request)
+    acao = (dados.get("acao") or "").strip().lower()
+    confirmado = dados.get("confirmado")
+    if confirmado not in (True, "true", "1", "sim"):
+        return JsonResponse(
+            {"erro": "confirmacao_obrigatoria", "mensagem": "Confirme explicitamente a operação antes de executar."},
+            status=400,
+        )
+    if servico not in agente.SERVICOS_CICLO:
+        return JsonResponse({"erro": "servico_invalido", "mensagem": "Serviço não permitido."}, status=400)
+    if acao not in agente.ACOES_CICLO:
+        return JsonResponse(
+            {"erro": "acao_invalida", "mensagem": "Ação inválida. Use iniciar, parar ou reiniciar."}, status=400
+        )
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico=servico,
+            acao=acao,
+            parametros={"servico": servico, "acao": acao},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+@exige()
+@require_GET
+def api_servico_config_ler(request, servico):
+    try:
+        return JsonResponse(agente.ler_config(servico))
+    except ErroConsole as e:
+        return _erro(e)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_servico_config_aplicar(request, servico):
+    dados = _ler_payload(request)
+    if dados.get("confirmado") not in (True, "true", "1", "sim"):
+        return JsonResponse(
+            {"erro": "confirmacao_obrigatoria", "mensagem": "Confirme explicitamente a alteração de configuração."},
+            status=400,
+        )
+    if servico not in agente.CONFIGS_PERMITIDAS:
+        return JsonResponse(
+            {"erro": "servico_invalido", "mensagem": "Serviço de configuração não suportado."}, status=400
+        )
+    meta = agente.CONFIGS_PERMITIDAS[servico]
+    try:
+        valor = int(dados.get("valor"))
+    except (TypeError, ValueError):
+        return JsonResponse({"erro": "valor_invalido", "mensagem": "Informe um número inteiro válido."}, status=400)
+    if not (meta["min"] <= valor <= meta["max"]):
+        return JsonResponse(
+            {"erro": "fora_da_faixa", "mensagem": f"Valor fora da faixa permitida ({meta['min']} a {meta['max']})."},
+            status=400,
+        )
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="config",
+            acao="aplicar",
+            parametros={"servico": servico, "parametro": meta["parametro"], "valor": valor},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_servico_config_restaurar(request, servico):
+    dados = _ler_payload(request)
+    if dados.get("confirmado") not in (True, "true", "1", "sim"):
+        return JsonResponse(
+            {"erro": "confirmacao_obrigatoria", "mensagem": "Confirme explicitamente a restauração do backup."},
+            status=400,
+        )
+    if servico not in agente.CONFIGS_PERMITIDAS:
+        return JsonResponse(
+            {"erro": "servico_invalido", "mensagem": "Serviço de configuração não suportado."}, status=400
+        )
+    backup = (dados.get("backup") or "").strip()
+    if not backup or "/" in backup or "\\" in backup or ".." in backup:
+        return JsonResponse({"erro": "backup_invalido", "mensagem": "Nome de backup inválido."}, status=400)
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="config",
+            acao="restaurar",
+            parametros={"servico": servico, "backup": backup},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+@exige()
+@require_GET
+def api_email_fila(request):
+    try:
+        return JsonResponse(agente.fila_postfix())
+    except ErroConsole as e:
+        return _erro(e)
 
 
 # --- Arquivos (FTP) ----------------------------------------------------------------
