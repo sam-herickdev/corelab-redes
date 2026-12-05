@@ -1,0 +1,353 @@
+{% extends "painel/base.html" %}
+{% block titulo %}DNS interno{% endblock %}
+{% block conteudo %}
+<div class="linha">
+  <div>
+    <h2>DNS interno gerenciado (BIND 9) · {{ servidor.nome }}</h2>
+    <p class="mudo">Status do serviço <code>named</code>: <span id="dns-status">Carregando…</span></p>
+  </div>
+  <button id="btn-recarregar" class="btn sec" type="button">Atualizar</button>
+</div>
+
+{% if papel == 'administrador' or papel == 'operador' %}
+<section class="card" style="margin-bottom:12px">
+  <div class="linha">
+    <h3>Ciclo de vida do BIND 9 (<code>named</code>)</h3>
+    <div>
+      <button class="btn pequeno" type="button" data-ciclo-acao="iniciar">Iniciar BIND 9</button>
+      <button class="btn sec pequeno" type="button" data-ciclo-acao="reiniciar">Reiniciar BIND 9</button>
+      <button class="btn sec pequeno" type="button" data-ciclo-acao="parar">Parar BIND 9</button>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="card" id="painel-tarefa" hidden aria-live="polite" style="margin-bottom:12px">
+  <div class="linha">
+    <div>
+      <strong>Acompanhamento da tarefa:</strong>
+      <code id="tarefa-id">—</code> · <span id="tarefa-desc">—</span>
+    </div>
+    <span id="tarefa-estado"></span>
+  </div>
+  <p id="tarefa-msg" class="mudo" style="margin:6px 0 0"></p>
+</section>
+
+<div class="abas" role="tablist" aria-label="Zonas DNS">
+  <button role="tab" data-zona="direta" aria-selected="true">Zona Direta (empresa.test)</button>
+  <button role="tab" data-zona="reversa" aria-selected="false">Zona Reversa (100.168.192.in-addr.arpa)</button>
+</div>
+
+<section class="card">
+  <div class="linha">
+    <div>
+      <h3 id="zona-titulo">Zona Direta · empresa.test</h3>
+      <p class="mudo">Arquivo: <code id="zona-arquivo">—</code> · Serial SOA: <strong id="zona-serial">—</strong></p>
+    </div>
+  </div>
+  <p class="campo-erro" id="erro-dns" role="alert"></p>
+  <div class="rolagem">
+    <table>
+      <thead>
+        <tr>
+          <th>Nome</th>
+          <th>Tipo</th>
+          <th>Valor</th>
+          {% if papel == 'administrador' %}<th>Ações</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody id="lista-registros"></tbody>
+    </table>
+  </div>
+</section>
+
+{% if papel == 'administrador' %}
+<section class="card" style="margin-top:12px">
+  <h3>Adicionar registro DNS</h3>
+  <form id="form-adicionar" novalidate>
+    <div class="linha">
+      <div>
+        <label for="dns-tipo">Tipo</label>
+        <select id="dns-tipo"></select>
+      </div>
+      <div>
+        <label for="dns-nome" id="lbl-nome">Nome (rótulo ou @)</label>
+        <input type="text" id="dns-nome" maxlength="200" autocomplete="off" placeholder="ex.: app" required>
+      </div>
+      <div id="wrap-prio" hidden>
+        <label for="dns-prio">Prioridade MX</label>
+        <input type="number" id="dns-prio" min="1" max="65535" value="10">
+      </div>
+      <div>
+        <label for="dns-valor" id="lbl-valor">Valor</label>
+        <input type="text" id="dns-valor" maxlength="250" autocomplete="off" placeholder="ex.: 192.168.100.10" required>
+      </div>
+    </div>
+    <p class="campo-erro" id="erro-form" role="alert"></p>
+    <button class="btn" type="submit" id="btn-add">Adicionar registro</button>
+  </form>
+</section>
+
+<section class="card" style="margin-top:12px">
+  <h3>Backups e restauração da zona</h3>
+  <div class="linha">
+    <div>
+      <label for="dns-backup">Versões anteriores</label>
+      <select id="dns-backup"></select>
+    </div>
+    <button class="btn sec" type="button" id="btn-restaurar">Restaurar backup selecionado</button>
+  </div>
+</section>
+{% else %}
+<p class="alerta aviso" style="margin-top:12px">Seu perfil ({{ papel }}) permite apenas consultar registros DNS.</p>
+{% endif %}
+
+<dialog id="dlg-confirmar" aria-labelledby="conf-titulo">
+  <h3 id="conf-titulo">Confirmar operação</h3>
+  <p id="conf-resumo"></p>
+  <p id="conf-consequencia" class="mudo"></p>
+  <form method="dialog">
+    <button class="btn sec" value="nao">Cancelar</button>
+    <button class="btn" value="sim">Confirmar</button>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+const SERVIDOR_NOME = "{{ servidor.nome|escapejs }} · {{ servidor.ip|escapejs }}";
+const EH_ADMIN = "{{ papel|escapejs }}" === "administrador";
+let zonaAtiva = "direta", dadosDns = null, tarefaTimer = null;
+
+function confirmar(titulo, resumo, consequencia) {
+  return new Promise((resolve) => {
+    const dlg = document.getElementById("dlg-confirmar");
+    document.getElementById("conf-titulo").textContent = titulo;
+    document.getElementById("conf-resumo").textContent = resumo;
+    document.getElementById("conf-consequencia").textContent = consequencia;
+    dlg.returnValue = "";
+    dlg.addEventListener("close", () => resolve(dlg.returnValue === "sim"), {once: true});
+    dlg.showModal();
+  });
+}
+
+function seloTarefa(estado) {
+  const mapa = {
+    solicitada: ["↻", "Solicitada", "info"],
+    em_execucao: ["↻", "Em execução", "info"],
+    concluida: ["✔", "Concluída", "ok"],
+    falha: ["✖", "Falha", "erro"],
+    resultado_desconhecido: ["?", "Resultado desconhecido", "aviso"]
+  };
+  const [simbolo, texto, cor] = mapa[estado] || ["?", estado, "aviso"];
+  return h("span", {class: "selo " + cor}, simbolo + " " + texto);
+}
+
+function acompanharTarefa(tarefa) {
+  const painel = document.getElementById("painel-tarefa");
+  painel.hidden = false;
+  document.getElementById("tarefa-id").textContent = tarefa.id;
+  document.getElementById("tarefa-desc").textContent = tarefa.servico + " · " + tarefa.acao;
+  document.getElementById("tarefa-estado").replaceChildren(seloTarefa(tarefa.estado));
+  document.getElementById("tarefa-msg").textContent = tarefa.mensagem || "Aguardando execução…";
+  if (tarefaTimer) clearTimeout(tarefaTimer);
+
+  const verificar = async () => {
+    try {
+      const t = await api("/api/tarefas/" + encodeURIComponent(tarefa.id) + "/", {polling: true});
+      document.getElementById("tarefa-estado").replaceChildren(seloTarefa(t.estado));
+      document.getElementById("tarefa-msg").textContent = t.mensagem || "";
+      if (t.estado === "solicitada" || t.estado === "em_execucao") {
+        tarefaTimer = setTimeout(verificar, 1200);
+        return;
+      }
+      if (t.estado === "concluida") notificar("ok", t.mensagem || "Tarefa DNS concluída.");
+      else if (t.estado === "resultado_desconhecido") notificar("aviso", t.mensagem || "Resultado desconhecido.");
+      else notificar("erro", t.mensagem || "A tarefa falhou.");
+      carregar();
+    } catch (e) { notificar("erro", e.message); }
+  };
+  tarefaTimer = setTimeout(verificar, 800);
+}
+
+function ajustarFormulario() {
+  if (!EH_ADMIN) return;
+  const sel = document.getElementById("dns-tipo");
+  const tipos = zonaAtiva === "direta" ? ["A", "CNAME", "MX", "TXT"] : ["PTR"];
+  const anterior = sel.value;
+  sel.replaceChildren(...tipos.map((t) => h("option", {value: t}, t)));
+  if (tipos.includes(anterior)) sel.value = anterior;
+  atualizarPlaceholders();
+}
+
+function atualizarPlaceholders() {
+  if (!EH_ADMIN) return;
+  const tipo = document.getElementById("dns-tipo").value;
+  const lblNome = document.getElementById("lbl-nome");
+  const inpNome = document.getElementById("dns-nome");
+  const inpValor = document.getElementById("dns-valor");
+  const wrapPrio = document.getElementById("wrap-prio");
+  wrapPrio.hidden = tipo !== "MX";
+  if (zonaAtiva === "reversa") {
+    lblNome.textContent = "Último octeto (1 a 254)";
+    inpNome.placeholder = "ex.: 30";
+    inpValor.placeholder = "ex.: servidor.empresa.test.";
+  } else {
+    lblNome.textContent = "Nome (rótulo ou @)";
+    inpNome.placeholder = tipo === "MX" ? "@" : "ex.: app";
+    if (tipo === "A") inpValor.placeholder = "ex.: 192.168.100.30";
+    else if (tipo === "CNAME") inpValor.placeholder = "ex.: site.empresa.test.";
+    else if (tipo === "MX") inpValor.placeholder = "ex.: mail.empresa.test.";
+    else inpValor.placeholder = "ex.: v=spf1 a mx ~all";
+  }
+}
+
+function renderZona() {
+  if (!dadosDns) return;
+  const z = dadosDns.zonas[zonaAtiva];
+  document.getElementById("zona-titulo").textContent =
+    (zonaAtiva === "direta" ? "Zona Direta · " : "Zona Reversa · ") + z.nome;
+  document.getElementById("zona-arquivo").textContent = z.arquivo;
+  document.getElementById("zona-serial").textContent = z.serial || "—";
+
+  const corpo = document.getElementById("lista-registros");
+  corpo.replaceChildren();
+  const cols = EH_ADMIN ? 4 : 3;
+  if (!z.existe) {
+    corpo.append(h("tr", {}, h("td", {colspan: cols, class: "alerta aviso"},
+      "Arquivo de zona ainda não existe no servidor (" + z.arquivo + ").")));
+  } else if (!z.registros.length) {
+    corpo.append(h("tr", {}, h("td", {colspan: cols, class: "vazio"}, "Nenhum registro encontrado.")));
+  } else {
+    for (const r of z.registros) {
+      const celAcao = EH_ADMIN
+        ? h("td", {}, r.protegido
+            ? h("small", {class: "mudo"}, "protegido")
+            : h("button", {class: "btn sec pequeno", onclick: () => removerRegistro(r)}, "Remover"))
+        : null;
+      corpo.append(h("tr", {},
+        h("td", {}, h("code", {}, r.nome)),
+        h("td", {}, h("strong", {}, r.tipo)),
+        h("td", {}, h("code", {}, r.valor)),
+        celAcao));
+    }
+  }
+
+  if (EH_ADMIN) {
+    const selBkp = document.getElementById("dns-backup");
+    selBkp.replaceChildren();
+    if (!z.backups || !z.backups.length) {
+      selBkp.append(h("option", {value: ""}, "(nenhum backup registrado)"));
+    } else {
+      for (const b of z.backups) selBkp.append(h("option", {value: b}, b));
+    }
+  }
+  ajustarFormulario();
+}
+
+async function carregar() {
+  mostrarErroCampo("erro-dns", "");
+  try {
+    dadosDns = await api("/api/dns/");
+    const st = dadosDns.servico || {};
+    const mapaEst = {active: "ativo", inactive: "inativo", failed: "falha"};
+    const elSt = document.getElementById("dns-status");
+    elSt.replaceChildren(selo(mapaEst[st.active_state] || "desconhecido"),
+      " ", h("small", {}, (st.active_state || "?") + " (" + (st.sub_state || "?") + ")"));
+    renderZona();
+  } catch (e) {
+    mostrarErroCampo("erro-dns", e.message);
+    notificar("erro", e.message);
+  }
+}
+
+async function removerRegistro(r) {
+  const ok = await confirmar(
+    "Confirmar remoção de registro DNS",
+    "Servidor: " + SERVIDOR_NOME + " | Zona: " + zonaAtiva + " | Registro: " + r.nome + " " + r.tipo + " " + r.valor,
+    "O serial SOA será incrementado, a zona validada com named-checkzone e o BIND 9 recarregado (com backup prévio)."
+  );
+  if (!ok) return;
+  try {
+    const resp = await postJson("/api/dns/registro/remover/", {
+      zona: zonaAtiva, nome: r.nome, tipo: r.tipo, valor: r.valor, confirmado: true
+    });
+    notificar("info", "Remoção de registro enfileirada.");
+    acompanharTarefa(resp.tarefa);
+  } catch (e) { notificar("erro", e.message); }
+}
+
+for (const b of document.querySelectorAll("[data-zona]")) {
+  b.addEventListener("click", () => {
+    zonaAtiva = b.dataset.zona;
+    document.querySelectorAll("[data-zona]").forEach((x) => x.setAttribute("aria-selected", x === b));
+    renderZona();
+  });
+}
+
+for (const btn of document.querySelectorAll("[data-ciclo-acao]")) {
+  btn.addEventListener("click", async () => {
+    const acao = btn.dataset.cicloAcao;
+    const ok = await confirmar(
+      "Confirmar ação no BIND 9",
+      "Servidor: " + SERVIDOR_NOME + " | Serviço: named | Ação: " + acao.toUpperCase(),
+      acao === "parar"
+        ? "A resolução de nomes interna ficará indisponível até o BIND 9 ser iniciado novamente."
+        : "O serviço BIND 9 será operado via agente local e verificado após a execução."
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/servicos/named/acao/", {acao, confirmado: true});
+      notificar("info", "Tarefa enfileirada (named · " + acao + ").");
+      acompanharTarefa(r.tarefa);
+    } catch (e) { notificar("erro", e.message); }
+  });
+}
+
+if (EH_ADMIN) {
+  document.getElementById("dns-tipo").addEventListener("change", atualizarPlaceholders);
+  document.getElementById("form-adicionar").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    mostrarErroCampo("erro-form", "");
+    const tipo = document.getElementById("dns-tipo").value;
+    const nome = document.getElementById("dns-nome").value.trim();
+    const valor = document.getElementById("dns-valor").value.trim();
+    const prioridade = tipo === "MX" ? document.getElementById("dns-prio").value.trim() : "";
+    if (!nome || !valor) {
+      mostrarErroCampo("erro-form", "Preencha nome e valor do registro.");
+      return;
+    }
+    try {
+      const r = await postJson("/api/dns/registro/adicionar/", {
+        zona: zonaAtiva, nome, tipo, valor, prioridade
+      });
+      notificar("info", "Inclusão de registro DNS enfileirada.");
+      document.getElementById("form-adicionar").reset();
+      ajustarFormulario();
+      acompanharTarefa(r.tarefa);
+    } catch (e) {
+      mostrarErroCampo("erro-form", e.message);
+      notificar("erro", e.message);
+    }
+  });
+
+  document.getElementById("btn-restaurar").addEventListener("click", async () => {
+    const backup = document.getElementById("dns-backup").value;
+    if (!backup) { notificar("aviso", "Selecione um backup para restaurar."); return; }
+    const ok = await confirmar(
+      "Confirmar restauração de zona DNS",
+      "Servidor: " + SERVIDOR_NOME + " | Zona: " + zonaAtiva + " | Backup: " + backup,
+      "O arquivo da zona será restaurado, o serial incrementado, validado com named-checkzone e recarregado."
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/dns/restaurar/", {zona: zonaAtiva, backup, confirmado: true});
+      notificar("info", "Restauração da zona DNS enfileirada.");
+      acompanharTarefa(r.tarefa);
+    } catch (e) { notificar("erro", e.message); }
+  });
+}
+
+document.getElementById("btn-recarregar").addEventListener("click", carregar);
+carregar();
+</script>
+{% endblock %}

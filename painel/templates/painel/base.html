@@ -18,6 +18,7 @@
     <a href="{% url 'arquivos' %}" {% if pagina == 'arquivos' %}aria-current="page"{% endif %}>Arquivos</a>
     <a href="{% url 'email' %}" {% if pagina == 'email' %}aria-current="page"{% endif %}>E-mail</a>
     <a href="{% url 'ssh' %}" {% if pagina == 'ssh' %}aria-current="page"{% endif %}>Acesso SSH</a>
+    <a href="{% url 'dns' %}" {% if pagina == 'dns' %}aria-current="page"{% endif %}>DNS</a>
     <a href="{% url 'logs' %}" {% if pagina == 'logs' %}aria-current="page"{% endif %}>Logs técnicos</a>
     {% if papel == 'administrador' or papel == 'operador' %}
     <a href="{% url 'auditoria' %}" {% if pagina == 'auditoria' %}aria-current="page"{% endif %}>Auditoria</a>

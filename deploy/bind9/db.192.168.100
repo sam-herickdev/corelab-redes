@@ -1,0 +1,12 @@
+$TTL    86400
+@       IN      SOA     ns1.empresa.test. admin.empresa.test. (
+                        2026120501      ; Serial
+                        3600            ; Refresh
+                        1800            ; Retry
+                        604800          ; Expire
+                        86400 )         ; Negative Cache TTL
+;
+@       IN      NS      ns1.empresa.test.
+
+10      IN      PTR     console.empresa.test.
+20      IN      PTR     ubuntu.empresa.test.

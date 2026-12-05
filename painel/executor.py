@@ -201,10 +201,53 @@ def _registrar_handlers_padrao():
             "mensagem": f"{srv}: backup {backup} restaurado (valor atual: {res.get('valor_atual')}).",
         }
 
+    def _handler_dns_adicionar(tarefa):
+        p = tarefa.parametros
+        res = agente.dns_adicionar_registro(
+            p.get("zona", ""),
+            p.get("nome", ""),
+            p.get("tipo", ""),
+            p.get("valor", ""),
+            p.get("prioridade"),
+        )
+        metricas.atualizar_servicos_agora()
+        reg = res.get("registro", {})
+        return {
+            **res,
+            "mensagem": f"DNS ({res.get('zona')}): registro {reg.get('nome')} {reg.get('tipo')} {reg.get('valor')} adicionado (serial {res.get('serial')}).",
+        }
+
+    def _handler_dns_remover(tarefa):
+        p = tarefa.parametros
+        res = agente.dns_remover_registro(
+            p.get("zona", ""), p.get("nome", ""), p.get("tipo", ""), p.get("valor", "")
+        )
+        metricas.atualizar_servicos_agora()
+        rem = res.get("removido", {})
+        return {
+            **res,
+            "mensagem": f"DNS ({res.get('zona')}): registro {rem.get('nome')} {rem.get('tipo')} removido (serial {res.get('serial')}).",
+        }
+
+    def _handler_dns_restaurar(tarefa):
+        p = tarefa.parametros
+        res = agente.dns_restaurar_zona(p.get("zona", ""), p.get("backup", ""))
+        metricas.atualizar_servicos_agora()
+        return {
+            **res,
+            "mensagem": f"DNS ({res.get('zona')}): backup {res.get('backup')} restaurado (serial {res.get('serial')}).",
+        }
+
     if ("config", "aplicar") not in _handlers:
         registrar_handler("config", "aplicar", _handler_config_aplicar)
     if ("config", "restaurar") not in _handlers:
         registrar_handler("config", "restaurar", _handler_config_restaurar)
+    if ("dns", "adicionar_registro") not in _handlers:
+        registrar_handler("dns", "adicionar_registro", _handler_dns_adicionar)
+    if ("dns", "remover_registro") not in _handlers:
+        registrar_handler("dns", "remover_registro", _handler_dns_remover)
+    if ("dns", "restaurar_zona") not in _handlers:
+        registrar_handler("dns", "restaurar_zona", _handler_dns_restaurar)
 
 
 def iniciar_executor():

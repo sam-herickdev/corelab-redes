@@ -168,6 +168,11 @@ def pagina_ssh(request):
 
 
 @exige()
+def pagina_dns(request):
+    return render(request, "painel/dns.html", {"pagina": "dns"})
+
+
+@exige()
 def pagina_logs(request):
     return render(request, "painel/logs.html", {"pagina": "logs", "fontes": logs.fontes()})
 
@@ -615,6 +620,107 @@ def api_ssh_hostname_restaurar(request):
     return JsonResponse(
         {"anterior": pendente.alterado_para, "atual": atual, "arquivo": arquivo, "confirmado": True}
     )
+
+
+# --- DNS interno (BIND 9 via agente + executor) ------------------------------------------
+@exige()
+@require_GET
+def api_dns_zonas(request):
+    try:
+        return JsonResponse(agente.dns_zonas())
+    except ErroConsole as e:
+        return _erro(e)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_dns_adicionar(request):
+    dados = _ler_payload(request)
+    zona = (dados.get("zona") or "").strip().lower()
+    nome = (dados.get("nome") or "").strip()
+    tipo = (dados.get("tipo") or "").strip().upper()
+    valor = (dados.get("valor") or "").strip()
+    prioridade = dados.get("prioridade")
+
+    if zona not in ("direta", "reversa"):
+        return JsonResponse({"erro": "zona_invalida", "mensagem": "Zona inválida. Use direta ou reversa."}, status=400)
+    if not nome or not tipo or not valor:
+        return JsonResponse(
+            {"erro": "campos_obrigatorios", "mensagem": "Preencha nome, tipo e valor do registro."}, status=400
+        )
+    params = {"zona": zona, "nome": nome, "tipo": tipo, "valor": valor}
+    if prioridade not in (None, ""):
+        params["prioridade"] = prioridade
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="dns",
+            acao="adicionar_registro",
+            parametros=params,
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_dns_remover(request):
+    dados = _ler_payload(request)
+    if dados.get("confirmado") not in (True, "true", "1", "sim"):
+        return JsonResponse(
+            {"erro": "confirmacao_obrigatoria", "mensagem": "Confirme explicitamente a remoção do registro DNS."},
+            status=400,
+        )
+    zona = (dados.get("zona") or "").strip().lower()
+    nome = (dados.get("nome") or "").strip()
+    tipo = (dados.get("tipo") or "").strip().upper()
+    valor = (dados.get("valor") or "").strip()
+    if zona not in ("direta", "reversa") or not nome or not tipo or not valor:
+        return JsonResponse({"erro": "campos_obrigatorios", "mensagem": "Dados do registro incompletos."}, status=400)
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="dns",
+            acao="remover_registro",
+            parametros={"zona": zona, "nome": nome, "tipo": tipo, "valor": valor},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_dns_restaurar(request):
+    dados = _ler_payload(request)
+    if dados.get("confirmado") not in (True, "true", "1", "sim"):
+        return JsonResponse(
+            {"erro": "confirmacao_obrigatoria", "mensagem": "Confirme explicitamente a restauração da zona DNS."},
+            status=400,
+        )
+    zona = (dados.get("zona") or "").strip().lower()
+    backup = (dados.get("backup") or "").strip()
+    if zona not in ("direta", "reversa"):
+        return JsonResponse({"erro": "zona_invalida", "mensagem": "Zona inválida."}, status=400)
+    if not backup or "/" in backup or "\\" in backup or ".." in backup:
+        return JsonResponse({"erro": "backup_invalido", "mensagem": "Nome de backup inválido."}, status=400)
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="dns",
+            acao="restaurar_zona",
+            parametros={"zona": zona, "backup": backup},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
 
 
 # --- Logs --------------------------------------------------------------------------------

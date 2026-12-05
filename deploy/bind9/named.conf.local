@@ -1,0 +1,11 @@
+zone "empresa.test" {
+    type master;
+    file "/etc/bind/zones/db.empresa.test";
+    allow-transfer { none; };
+};
+
+zone "100.168.192.in-addr.arpa" {
+    type master;
+    file "/etc/bind/zones/db.192.168.100";
+    allow-transfer { none; };
+};

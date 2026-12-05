@@ -14,7 +14,7 @@ from .erros import ErroConsole
 log = logging.getLogger("painel.agente")
 TIMEOUT_PADRAO = 20
 
-SERVICOS_CICLO = ("apache2", "vsftpd", "postfix", "dovecot", "ssh")
+SERVICOS_CICLO = ("apache2", "vsftpd", "postfix", "dovecot", "ssh", "named")
 ACOES_CICLO = {
     "iniciar": "start",
     "parar": "stop",
@@ -120,3 +120,29 @@ def restaurar_config(servico, backup):
     if not backup or "/" in backup or "\\" in backup or ".." in backup:
         raise ErroConsole("Nome de backup inválido.", "backup_invalido")
     return _requisicao("POST", "/config/restaurar", {"servico": servico, "backup": backup}, timeout=30)
+
+
+def dns_zonas():
+    return _requisicao("GET", "/dns/zonas", timeout=10)
+
+
+def dns_adicionar_registro(zona, nome, tipo, valor, prioridade=None):
+    payload = {"zona": zona, "nome": nome, "tipo": tipo, "valor": valor}
+    if prioridade not in (None, ""):
+        payload["prioridade"] = prioridade
+    return _requisicao("POST", "/dns/registro/adicionar", payload, timeout=30)
+
+
+def dns_remover_registro(zona, nome, tipo, valor):
+    return _requisicao(
+        "POST",
+        "/dns/registro/remover",
+        {"zona": zona, "nome": nome, "tipo": tipo, "valor": valor},
+        timeout=30,
+    )
+
+
+def dns_restaurar_zona(zona, backup):
+    if not backup or "/" in backup or "\\" in backup or ".." in backup:
+        raise ErroConsole("Nome de backup inválido.", "backup_invalido")
+    return _requisicao("POST", "/dns/restaurar", {"zona": zona, "backup": backup}, timeout=30)

@@ -177,7 +177,7 @@ SERVICOS = [
         "chave": "postfix",
         "rotulo": "Postfix · SMTP",
         "aba": "email",
-        "unidades": ["postfix@-.service", "postfix.service"],
+        "unidades": ["postfix.service", "postfix@-.service"],
         "porta": 25,
         "proto": "smtp",
     },
@@ -196,6 +196,14 @@ SERVICOS = [
         "unidades": ["ssh.service"],
         "porta": 22,
         "proto": "ssh",
+    },
+    {
+        "chave": "dns",
+        "rotulo": "BIND 9 · DNS",
+        "aba": "dns",
+        "unidades": ["named.service", "bind9.service"],
+        "porta": 53,
+        "proto": "dns",
     },
 ]
 
@@ -254,4 +262,5 @@ LOGS = {
     "postfix": {"rotulo": "Postfix", "unidade": "postfix@-.service", "arquivo": "/var/log/mail.log"},
     "dovecot": {"rotulo": "Dovecot", "unidade": "dovecot.service"},
     "ssh": {"rotulo": "OpenSSH", "unidade": "ssh.service"},
+    "dns": {"rotulo": "BIND 9 (DNS)", "arquivo": None, "unidade": "named.service"},
 }
