@@ -85,6 +85,22 @@
     }
     atualizar();
   });
+
+  var formLogin = card ? card.querySelector("form") : null;
+  var enviando = false;
+  if (formLogin) {
+    formLogin.addEventListener("submit", function(ev) {
+      if (enviando) {
+        ev.preventDefault();
+        return;
+      }
+      enviando = true;
+      ev.preventDefault();
+      try { sessionStorage.setItem("console_transicao", "entrou"); } catch (_) {}
+      if (card) card.classList.add("login-entrando");
+      setTimeout(function() { formLogin.submit(); }, 180);
+    });
+  }
 })();
 </script>
 </body>

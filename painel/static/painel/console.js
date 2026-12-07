@@ -223,3 +223,30 @@ function mostrarErroCampo(id, texto) { document.getElementById(id).textContent =
     });
   }
 })();
+
+/* ---- transição suave de entrada pós-login e saída no logout ---- */
+(function iniciarTransicaoSessao() {
+  const app = document.querySelector(".app");
+  if (!app) return;
+  try {
+    if (sessionStorage.getItem("console_transicao") === "entrou") {
+      sessionStorage.removeItem("console_transicao");
+      app.classList.add("app-entrando");
+    }
+  } catch (_) {}
+
+  const formSair = document.querySelector('.topo-dir form[action$="/sair/"]');
+  let saindo = false;
+  if (formSair) {
+    formSair.addEventListener("submit", (ev) => {
+      if (saindo) {
+        ev.preventDefault();
+        return;
+      }
+      saindo = true;
+      ev.preventDefault();
+      app.classList.add("app-saindo");
+      setTimeout(() => { formSair.submit(); }, 180);
+    });
+  }
+})();
