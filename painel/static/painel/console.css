@@ -177,8 +177,8 @@ body, .topo, .card, .abas button, table, th, td, input, select, textarea, .pilul
   flex-direction: column;
   gap: 3px;
   overflow: hidden;
-  transition: width .30s cubic-bezier(.22, 1, .36, 1),
-              flex-basis .30s cubic-bezier(.22, 1, .36, 1),
+  transition: width .35s cubic-bezier(.22, 1, .36, 1),
+              flex-basis .35s cubic-bezier(.22, 1, .36, 1),
               background-color .32s ease;
 }
 
@@ -615,13 +615,13 @@ dialog::backdrop { background: var(--backdrop); }
 .alerta.ok { background: var(--ok-fundo); color: var(--ok); }
 
 @keyframes pagina-entrar {
-  from { opacity: 0; transform: translateX(12px); }
+  from { opacity: 0; transform: translateX(18px); }
   to { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes tema-onda {
-  0% { opacity: .72; transform: translateY(8px); }
-  100% { opacity: 1; transform: translateY(0); }
+  0% { opacity: .55; transform: translateY(10px) scale(.992); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes tema-spin {
@@ -629,14 +629,14 @@ dialog::backdrop { background: var(--backdrop); }
   to { transform: rotate(360deg); }
 }
 
-main#conteudo { animation: pagina-entrar .26s cubic-bezier(.22, 1, .36, 1); }
+main#conteudo { animation: pagina-entrar .30s cubic-bezier(.22, 1, .36, 1); }
 main#conteudo.saindo {
   opacity: 0;
   transform: translateX(-8px);
   transition: opacity .13s ease, transform .13s ease;
 }
 
-.tema-onda { animation: tema-onda .34s cubic-bezier(.22, 1, .36, 1); }
+main#conteudo.tema-onda, .tema-onda { animation: tema-onda .42s cubic-bezier(.22, 1, .36, 1); }
 progress { transition: all .3s; }
 
 @media (max-width: 900px) {
@@ -661,12 +661,4 @@ progress { transition: all .3s; }
   }
   :root[data-menu="recolhido"] .menu a { justify-content: flex-start; gap: 10px; padding: 8px 10px; }
   .email { grid-template-columns: 1fr; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .001ms !important;
-  }
 }
