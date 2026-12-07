@@ -96,9 +96,17 @@
       }
       enviando = true;
       ev.preventDefault();
+      var btnSubmit = formLogin.querySelector('button[type="submit"]');
+      if (btnSubmit) {
+        btnSubmit.disabled = true;
+        var sp = document.createElement("span");
+        sp.className = "btn-spinner";
+        sp.setAttribute("aria-hidden", "true");
+        btnSubmit.replaceChildren(sp, document.createTextNode("Entrando…"));
+      }
       try { sessionStorage.setItem("console_transicao", "entrou"); } catch (_) {}
       if (card) card.classList.add("login-entrando");
-      setTimeout(function() { formLogin.submit(); }, 180);
+      setTimeout(function() { formLogin.submit(); }, 260);
     });
   }
 })();

@@ -360,6 +360,17 @@ progress { width: 100%; height: 10px; accent-color: var(--primaria); }
 .grafico { position: relative; height: 230px; }
 
 .status.ok { color: var(--ok); }
+.status.ok::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  margin-right: 7px;
+  vertical-align: middle;
+  animation: pulso-vivo 2.2s infinite ease-in-out;
+}
 .status.aviso { color: var(--aviso); font-weight: 600; }
 .status.erro { color: var(--erro); }
 
@@ -614,34 +625,94 @@ dialog::backdrop { background: var(--backdrop); }
 .alerta.aviso { background: var(--aviso-fundo); color: var(--aviso); }
 .alerta.ok { background: var(--ok-fundo); color: var(--ok); }
 
+@keyframes pulso-vivo {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: .45; }
+}
+
 @keyframes login-surgir {
   from { opacity: 0; transform: translateY(14px) scale(.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes app-entrar {
-  from { opacity: 0; transform: scale(.985); }
-  to { opacity: 1; transform: scale(1); }
+@keyframes menu-entrar {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes topo-entrar {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes card-entrar {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .login {
+  position: relative;
+  overflow: hidden;
   animation: login-surgir .32s cubic-bezier(.22, 1, .36, 1);
+}
+
+.login::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--primaria);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .26s cubic-bezier(.22, 1, .36, 1);
+}
+
+.login.login-entrando::before {
+  transform: scaleX(1);
 }
 
 .login.login-entrando {
   opacity: 0;
-  transform: scale(1.035);
-  transition: opacity .20s ease, transform .20s cubic-bezier(.22, 1, .36, 1);
+  transform: translateY(-14px);
+  transition: opacity .26s ease, transform .26s cubic-bezier(.22, 1, .36, 1);
 }
 
-.app.app-entrando {
-  animation: app-entrar .34s cubic-bezier(.22, 1, .36, 1);
+.btn-spinner {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 7px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: tema-spin .65s linear infinite;
 }
+
+.app.app-entrando .menu {
+  animation: menu-entrar .36s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.app.app-entrando .topo {
+  animation: topo-entrar .32s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.app.app-entrando .card {
+  animation: card-entrar .36s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.app.app-entrando .card:nth-child(1) { animation-delay: 40ms; }
+.app.app-entrando .card:nth-child(2) { animation-delay: 95ms; }
+.app.app-entrando .card:nth-child(3) { animation-delay: 150ms; }
+.app.app-entrando .card:nth-child(4) { animation-delay: 205ms; }
+.app.app-entrando .card:nth-child(5) { animation-delay: 260ms; }
 
 .app.app-saindo {
   opacity: 0;
   transform: scale(.985);
-  transition: opacity .19s ease, transform .19s cubic-bezier(.22, 1, .36, 1);
+  transition: opacity .24s ease, transform .24s cubic-bezier(.22, 1, .36, 1);
 }
 
 @keyframes pagina-entrar {

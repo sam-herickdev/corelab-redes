@@ -70,7 +70,7 @@ function criarGraficos() {
   }
   const cor = coresGrafico();
   const base = {
-    animation: false,
+    animation: {duration: 450, easing: "easeOutQuart"},
     responsive: true,
     maintainAspectRatio: false,
     interaction: {mode: "index", intersect: false},
@@ -202,10 +202,10 @@ function desenhar(d) {
       gCpu.data.labels = d.historico.cpu.map((p) => fmtHora(p[0]));
       gCpu.data.datasets[0].data = d.historico.cpu.map((p) => p[1]);
       gCpu.data.datasets[1].data = d.historico.mem.map((p) => p[1]);
-      gCpu.update("none");
+      gCpu.update();
       gHttp.data.labels = d.historico.http.map((p) => fmtHora(p[0]));
       gHttp.data.datasets[0].data = d.historico.http.map((p) => p[1]);
-      gHttp.update("none");
+      gHttp.update();
     }
   } catch (e) { console.error("falha ao atualizar os gráficos", e); }
 }

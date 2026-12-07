@@ -245,8 +245,13 @@ function mostrarErroCampo(id, texto) { document.getElementById(id).textContent =
       }
       saindo = true;
       ev.preventDefault();
+      const btnSair = formSair.querySelector("button");
+      if (btnSair) {
+        btnSair.disabled = true;
+        btnSair.textContent = "Saindo…";
+      }
       app.classList.add("app-saindo");
-      setTimeout(() => { formSair.submit(); }, 180);
+      setTimeout(() => { formSair.submit(); }, 240);
     });
   }
 })();
