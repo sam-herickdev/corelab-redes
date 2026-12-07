@@ -4,22 +4,24 @@ import json
 import math
 import re
 import time
+import uuid
 
 from django.conf import settings
 from django.contrib.auth import get_user_model, logout as auth_logout, views as auth_views
 from django.contrib.auth.models import Group, Permission
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import Q, Sum
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from . import auditoria, executor, seguranca
-from .integracao import agente, correio, ftp, logs, metricas, operacoes, servicos, ssh
+from .integracao import agente, correio, ftp, logs, metricas, operacoes, servicos, ssh, vdi
 from .integracao.erros import ErroConsole
-from .models import AlteracaoHostname, ContaAutorizada, RegistroAuditoria, TarefaOperacional
+from .models import AlteracaoHostname, ContaAutorizada, InstanciaVDI, RegistroAuditoria, TarefaOperacional
 from .permissoes import PAPEIS, contas_permitidas, exige, papel
 
 SUFIXOS_502 = (
@@ -180,6 +182,11 @@ def pagina_dhcp(request):
 @exige()
 def pagina_fluxos(request):
     return render(request, "painel/fluxos.html", {"pagina": "fluxos"})
+
+
+@exige()
+def pagina_vdi(request):
+    return render(request, "painel/vdi.html", {"pagina": "vdi"})
 
 
 @exige()
@@ -893,6 +900,253 @@ def api_netflow_config_restaurar(request):
             acao="restaurar_config",
             parametros={"backup": backup},
             chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+# --- Laboratórios Virtuais / VDI (agente Windows via Host-Only + executor) ---------------
+def _gerar_nome_vm(username, apelido=""):
+    base = re.sub(r"[^a-z0-9-]+", "-", (apelido or username or "lab").lower()).strip("-")[:18]
+    if not base:
+        base = "lab"
+    sufixo = uuid.uuid4().hex[:6]
+    return f"VDI-LAB-{base}-{sufixo}"
+
+
+@exige()
+@require_GET
+def api_vdi_estado(request):
+    papel_atual = papel(request.user)
+    eh_admin = papel_atual == "administrador"
+
+    host_info = {"ok": False, "erro": ""}
+    imagem_base_info = {}
+    try:
+        host_info = vdi.saude()
+        vms_info = vdi.listar_vms()
+        imagem_base_info = vms_info.get("imagem_base", {})
+    except (ErroConsole, TimeoutError) as e:
+        host_info = {"ok": False, "erro": getattr(e, "mensagem", str(e))}
+
+    instancias_qs = InstanciaVDI.objects.all()
+    ativas_global = instancias_qs.filter(estado__in=vdi.ESTADOS_ATIVOS_COTA).count()
+    ram_alocada = (
+        instancias_qs.filter(estado__in=vdi.ESTADOS_RAM_ALOCADA).aggregate(total=Sum("ram_mb"))["total"] or 0
+    )
+    minhas_ativas = instancias_qs.filter(
+        Q(proprietario=request.user) | Q(proprietario_nome=request.user.username),
+        estado__in=vdi.ESTADOS_ATIVOS_COTA,
+    ).count()
+
+    lista = []
+    for inst in instancias_qs:
+        eh_dono = inst.proprietario_id == request.user.id or inst.proprietario_nome == request.user.username
+        pode_operar = eh_admin or (papel_atual == "operador" and eh_dono)
+        lista.append(vdi.serializar_instancia(inst, pode_operar=pode_operar))
+
+    return JsonResponse(
+        {
+            "host": host_info,
+            "imagem_base": imagem_base_info,
+            "catalogo": {
+                "imagens": list(settings.VDI_IMAGENS),
+                "perfis": [
+                    {"chave": k, **v} for k, v in settings.VDI_PERFIS.items()
+                ],
+            },
+            "capacidade": {
+                "instancias_ativas": ativas_global,
+                "max_instancias": settings.VDI_MAX_INSTANCIAS,
+                "ram_alocada_mb": ram_alocada,
+                "max_ram_mb": settings.VDI_MAX_RAM_TOTAL_MB,
+                "cota_usuario": settings.VDI_COTA_USUARIO,
+                "minhas_instancias": minhas_ativas,
+            },
+            "instancias": lista,
+        }
+    )
+
+
+@exige(papeis=("administrador", "operador"))
+@require_POST
+def api_vdi_criar(request):
+    dados = _ler_payload(request)
+    imagem = (dados.get("imagem_base") or (settings.VDI_IMAGENS[0] if settings.VDI_IMAGENS else "")).strip()
+    perfil_chave = (dados.get("perfil") or "").strip().lower()
+    apelido = (dados.get("apelido") or "").strip().lower()
+    chave_idem = (dados.get("chave_idempotencia") or "").strip()[:120]
+
+    if imagem not in settings.VDI_IMAGENS:
+        return JsonResponse({"erro": "imagem_invalida", "mensagem": "Imagem base não autorizada no catálogo."}, status=400)
+    if perfil_chave not in settings.VDI_PERFIS:
+        return JsonResponse({"erro": "perfil_invalido", "mensagem": "Perfil de hardware inválido."}, status=400)
+
+    perfil_cfg = settings.VDI_PERFIS[perfil_chave]
+    cpus = perfil_cfg["cpus"]
+    ram_mb = perfil_cfg["ram_mb"]
+
+    with transaction.atomic():
+        if chave_idem:
+            existente = (
+                InstanciaVDI.objects.filter(chave_idempotencia=chave_idem)
+                .exclude(estado="falha")
+                .first()
+            )
+            if existente is not None:
+                return JsonResponse(
+                    {"instancia": vdi.serializar_instancia(existente, pode_operar=True), "duplicada": True},
+                    status=200,
+                )
+
+        minhas = InstanciaVDI.objects.filter(
+            Q(proprietario=request.user) | Q(proprietario_nome=request.user.username),
+            estado__in=vdi.ESTADOS_ATIVOS_COTA,
+        ).count()
+        if minhas >= settings.VDI_COTA_USUARIO:
+            auditoria.registrar_auditoria(
+                request=request,
+                recurso="vdi",
+                acao="criar",
+                resultado="recusado_cota",
+                detalhes={"minhas": minhas, "cota": settings.VDI_COTA_USUARIO},
+            )
+            return JsonResponse(
+                {
+                    "erro": "cota_excedida",
+                    "mensagem": f"Cota por usuário atingida ({minhas}/{settings.VDI_COTA_USUARIO} instâncias).",
+                },
+                status=409,
+            )
+
+        ativas_global = InstanciaVDI.objects.filter(estado__in=vdi.ESTADOS_ATIVOS_COTA).count()
+        if ativas_global >= settings.VDI_MAX_INSTANCIAS:
+            return JsonResponse(
+                {
+                    "erro": "limite_instancias",
+                    "mensagem": f"Limite global de instâncias atingido ({ativas_global}/{settings.VDI_MAX_INSTANCIAS}).",
+                },
+                status=409,
+            )
+
+        ram_alocada = (
+            InstanciaVDI.objects.filter(estado__in=vdi.ESTADOS_RAM_ALOCADA).aggregate(total=Sum("ram_mb"))[
+                "total"
+            ]
+            or 0
+        )
+        if ram_alocada + ram_mb > settings.VDI_MAX_RAM_TOTAL_MB:
+            return JsonResponse(
+                {
+                    "erro": "capacidade_ram",
+                    "mensagem": (
+                        f"Capacidade de RAM insuficiente ({ram_alocada + ram_mb} MB excede o teto de "
+                        f"{settings.VDI_MAX_RAM_TOTAL_MB} MB)."
+                    ),
+                },
+                status=409,
+            )
+
+        nome_vm = _gerar_nome_vm(request.user.username, apelido)
+        inst = InstanciaVDI.objects.create(
+            nome_vm=nome_vm,
+            proprietario=request.user,
+            proprietario_nome=request.user.username,
+            imagem_base=imagem,
+            perfil_nome=perfil_chave,
+            cpus=cpus,
+            ram_mb=ram_mb,
+            estado="solicitada",
+            chave_idempotencia=chave_idem,
+        )
+
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor="host-windows",
+            servico="vdi",
+            acao="criar",
+            parametros={
+                "instancia_id": str(inst.id),
+                "nome_vm": inst.nome_vm,
+                "imagem_base": imagem,
+                "perfil": perfil_chave,
+                "cpus": cpus,
+                "ram_mb": ram_mb,
+            },
+            chave_idempotencia=chave_idem,
+        )
+    except ErroConsole as e:
+        inst.delete()
+        return _erro(e)
+
+    return JsonResponse(
+        {
+            "tarefa": executor.serializar_tarefa(tarefa),
+            "instancia": vdi.serializar_instancia(inst, pode_operar=True),
+        },
+        status=202,
+    )
+
+
+@exige(papeis=("administrador", "operador"))
+@require_POST
+def api_vdi_acao(request, inst_id):
+    dados = _ler_payload(request)
+    acao = (dados.get("acao") or "").strip().lower()
+    if acao not in ("iniciar", "desligar", "excluir"):
+        return JsonResponse(
+            {"erro": "acao_invalida", "mensagem": "Ação inválida. Use iniciar, desligar ou excluir."},
+            status=400,
+        )
+    if dados.get("confirmado") not in (True, "true", "1", "sim"):
+        return JsonResponse(
+            {"erro": "confirmacao_obrigatoria", "mensagem": "Confirme explicitamente a ação na instância VDI."},
+            status=400,
+        )
+
+    inst = InstanciaVDI.objects.filter(id=inst_id).first()
+    if inst is None:
+        return JsonResponse({"erro": "nao_encontrada", "mensagem": "Instância VDI não encontrada."}, status=404)
+
+    if papel(request.user) != "administrador":
+        if inst.proprietario_id != request.user.id and inst.proprietario_nome != request.user.username:
+            auditoria.registrar_auditoria(
+                request=request,
+                recurso="vdi",
+                acao=acao,
+                resultado="negado",
+                correlacao=str(inst.id),
+                detalhes={"nome_vm": inst.nome_vm, "proprietario": inst.proprietario_nome},
+            )
+            return _negar()
+
+    forcar = dados.get("forcar") in (True, "true", "1", "sim")
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor="host-windows",
+            servico="vdi",
+            acao=acao,
+            parametros={"instancia_id": str(inst.id), "nome_vm": inst.nome_vm, "forcar": forcar},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_vdi_reconciliar(request):
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor="host-windows",
+            servico="vdi",
+            acao="reconciliar",
+            parametros={},
         )
     except ErroConsole as e:
         return _erro(e)

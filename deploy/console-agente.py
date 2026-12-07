@@ -1090,8 +1090,27 @@ def _netflow_resumo(limite_raw=50):
         return 200, base
 
     idx = {col.strip().lower(): i for i, col in enumerate(cabecalho)}
-    campos_nec = ("ts", "te", "td", "sa", "da", "sp", "dp", "pr", "ipkt", "ibyt")
-    if not all(c in idx for c in campos_nec):
+    proto_mapa = {"6": "TCP", "17": "UDP", "1": "ICMP", "58": "ICMPv6"}
+    aliases = {
+        "ts": ("firstseen", "ts"),
+        "te": ("lastseen", "te"),
+        "td": ("duration", "td"),
+        "sa": ("srcaddr", "sa"),
+        "da": ("dstaddr", "da"),
+        "sp": ("srcport", "sp"),
+        "dp": ("dstport", "dp"),
+        "pr": ("proto", "pr"),
+        "ipkt": ("packets", "ipkt"),
+        "ibyt": ("bytes", "ibyt"),
+    }
+    col_map = {}
+    for destino, opcoes in aliases.items():
+        pos = next((idx[o] for o in opcoes if o in idx), None)
+        if pos is not None:
+            col_map[destino] = pos
+
+    obrigatorias = ("ts", "td", "sa", "da", "sp", "dp", "pr", "ipkt", "ibyt")
+    if not all(c in col_map for c in obrigatorias):
         base["mensagem"] = "Aguardando primeira janela de fluxos (até 60s)"
         return 200, base
 
@@ -1100,26 +1119,29 @@ def _netflow_resumo(limite_raw=50):
     por_porta = {}
     total_pacotes = 0
     total_bytes = 0
+    max_col = max(col_map.values())
 
     for linha in leitor:
         if not linha or linha[0].strip().lower().startswith("summary"):
             break
-        if len(linha) <= max(idx[c] for c in campos_nec):
+        if len(linha) <= max_col:
             continue
         try:
-            ipkt = int(linha[idx["ipkt"]].strip())
-            ibyt = int(linha[idx["ibyt"]].strip())
+            ipkt = int(linha[col_map["ipkt"]].strip())
+            ibyt = int(linha[col_map["ibyt"]].strip())
         except ValueError:
             continue
-        sa = linha[idx["sa"]].strip()
-        da = linha[idx["da"]].strip()
-        sp = linha[idx["sp"]].strip()
-        dp = linha[idx["dp"]].strip()
-        pr = linha[idx["pr"]].strip()
+        sa = linha[col_map["sa"]].strip()
+        da = linha[col_map["da"]].strip()
+        sp = linha[col_map["sp"]].strip()
+        dp = linha[col_map["dp"]].strip()
+        pr_raw = linha[col_map["pr"]].strip()
+        pr = proto_mapa.get(pr_raw, pr_raw.upper())
+        te_val = linha[col_map["te"]].strip() if "te" in col_map else ""
         item = {
-            "ts": linha[idx["ts"]].strip(),
-            "te": linha[idx["te"]].strip(),
-            "td": linha[idx["td"]].strip(),
+            "ts": linha[col_map["ts"]].strip(),
+            "te": te_val,
+            "td": linha[col_map["td"]].strip(),
             "sa": sa,
             "da": da,
             "sp": sp,

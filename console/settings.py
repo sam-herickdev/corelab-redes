@@ -266,6 +266,18 @@ SSH = {
 AGENTE_URL = env("CONSOLE_AGENTE_URL", "http://127.0.0.1:8765").rstrip("/")
 AGENTE_TOKEN = env("CONSOLE_AGENTE_TOKEN", "").strip()
 
+# Laboratório Virtual sob Demanda / VDI (agente no host físico Windows via rede Host-Only)
+VDI_AGENTE_URL = env("CONSOLE_VDI_URL", "http://192.168.56.1:8780").rstrip("/")
+VDI_AGENTE_TOKEN = env("CONSOLE_VDI_TOKEN", "").strip()
+VDI_IMAGENS = env_lista("CONSOLE_VDI_IMAGENS", "BASE-LINUX-v1")
+VDI_PERFIS = {
+    "leve": {"rotulo": "Leve (1 vCPU · 1,5 GiB)", "cpus": 1, "ram_mb": 1536},
+    "padrao": {"rotulo": "Padrão (2 vCPUs · 2,5 GiB)", "cpus": 2, "ram_mb": 2560},
+}
+VDI_COTA_USUARIO = int(env("CONSOLE_VDI_COTA_USUARIO", 2))
+VDI_MAX_INSTANCIAS = int(env("CONSOLE_VDI_MAX_INSTANCIAS", 3))
+VDI_MAX_RAM_TOTAL_MB = int(env("CONSOLE_VDI_MAX_RAM_TOTAL_MB", 5120))
+
 # Logs técnicos: serviço -> unidade do journal e/ou arquivo
 LOGS = {
     "apache": {"rotulo": "Apache (acesso)", "arquivo": "/var/log/apache2/access.log"},

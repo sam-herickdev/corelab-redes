@@ -1,0 +1,330 @@
+{% extends "painel/base.html" %}
+{% block titulo %}Laboratórios VDI{% endblock %}
+{% block conteudo %}
+<div class="linha">
+  <div>
+    <h2>Laboratórios Virtuais sob Demanda (VDI) · IFCE Campus Acopiara</h2>
+    <p class="mudo">Provisionamento automático no VirtualBox do host físico via agente autenticado (Host-Only).</p>
+  </div>
+  <div>
+    {% if papel == 'administrador' %}
+    <button id="btn-reconciliar" class="btn sec" type="button">Reconciliar com VirtualBox</button>
+    {% endif %}
+    <button id="btn-recarregar" class="btn sec" type="button">Atualizar</button>
+  </div>
+</div>
+
+<section class="cartoes" aria-label="Indicadores do host físico e capacidade VDI">
+  <div class="card">
+    <h3>Agente VDI (Host Windows)</h3>
+    <div id="h-status">—</div>
+    <small id="h-vbox" class="mudo"></small>
+  </div>
+  <div class="card">
+    <h3>CPU / RAM do Host Físico</h3>
+    <div class="valor" id="h-cpu">—</div>
+    <small id="h-ram"></small>
+  </div>
+  <div class="card">
+    <h3>Disco do Host Físico</h3>
+    <div class="valor" id="h-disco">—</div>
+    <small id="h-base"></small>
+  </div>
+  <div class="card">
+    <h3>Capacidade &amp; Cotas VDI</h3>
+    <div class="valor" id="c-inst">—</div>
+    <small id="c-ram"></small>
+  </div>
+</section>
+
+<p class="campo-erro" id="erro-vdi" role="alert"></p>
+
+<section class="card" id="painel-tarefa" hidden aria-live="polite" style="margin-bottom:12px">
+  <div class="linha">
+    <div>
+      <strong>Acompanhamento da tarefa:</strong>
+      <code id="tarefa-id">—</code> · <span id="tarefa-desc">—</span>
+    </div>
+    <span id="tarefa-estado"></span>
+  </div>
+  <p id="tarefa-msg" class="mudo" style="margin:6px 0 0"></p>
+</section>
+
+{% if papel == 'administrador' or papel == 'operador' %}
+<section class="card" style="margin-bottom:12px">
+  <h3>Solicitar nova instância de desktop virtual</h3>
+  <form id="form-criar" novalidate>
+    <div class="linha">
+      <div>
+        <label for="v-imagem">Imagem base</label>
+        <select id="v-imagem"></select>
+      </div>
+      <div>
+        <label for="v-perfil">Perfil de recursos</label>
+        <select id="v-perfil"></select>
+      </div>
+      <div>
+        <label for="v-apelido">Apelido (opcional)</label>
+        <input type="text" id="v-apelido" maxlength="18" autocomplete="off" placeholder="ex.: aluno01">
+      </div>
+    </div>
+    <p class="campo-erro" id="erro-criar" role="alert"></p>
+    <button class="btn" type="submit" id="btn-criar">Solicitar desktop virtual</button>
+  </form>
+</section>
+{% else %}
+<p class="alerta aviso" style="margin-bottom:12px">Seu perfil ({{ papel }}) permite apenas consultar o catálogo e as instâncias VDI.</p>
+{% endif %}
+
+<section class="card">
+  <h3>Instâncias provisionadas</h3>
+  <div class="rolagem">
+    <table>
+      <thead>
+        <tr>
+          <th>VM</th>
+          <th>Proprietário</th>
+          <th>Imagem / Perfil</th>
+          <th>Estado</th>
+          <th>Acesso remoto (Ubuntu → RDP)</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody id="lista-instancias"></tbody>
+    </table>
+  </div>
+  <p class="mudo" style="margin-top:8px">
+    Acesso a partir do Ubuntu cliente: use Remmina ou <code>xfreerdp /v:&lt;IP&gt;:3389 /u:usuario</code>.
+    As instâncias usam prefixo <code>VDI-LAB-</code>; a imagem base e as VMs de infraestrutura permanecem protegidas.
+  </p>
+</section>
+
+<dialog id="dlg-confirmar" aria-labelledby="conf-titulo">
+  <h3 id="conf-titulo">Confirmar operação VDI</h3>
+  <p id="conf-resumo"></p>
+  <p id="conf-consequencia" class="mudo"></p>
+  <form method="dialog">
+    <button class="btn sec" value="nao">Cancelar</button>
+    <button class="btn" value="sim">Confirmar</button>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+const PODE_CRIAR = "{{ papel|escapejs }}" === "administrador" || "{{ papel|escapejs }}" === "operador";
+const EH_ADMIN = "{{ papel|escapejs }}" === "administrador";
+let tarefaTimer = null;
+
+function confirmar(titulo, resumo, consequencia) {
+  return new Promise((resolve) => {
+    const dlg = document.getElementById("dlg-confirmar");
+    document.getElementById("conf-titulo").textContent = titulo;
+    document.getElementById("conf-resumo").textContent = resumo;
+    document.getElementById("conf-consequencia").textContent = consequencia;
+    dlg.returnValue = "";
+    dlg.addEventListener("close", () => resolve(dlg.returnValue === "sim"), {once: true});
+    dlg.showModal();
+  });
+}
+
+function seloVdi(estado) {
+  const mapa = {
+    solicitada: ["↻", "Solicitada", "info"],
+    em_criacao: ["↻", "Em criação", "info"],
+    iniciando: ["↻", "Iniciando", "info"],
+    disponivel: ["●", "Disponível", "ok"],
+    desligada: ["○", "Desligada", "neutro"],
+    falha: ["✖", "Falha", "erro"],
+    em_exclusao: ["↻", "Em exclusão", "aviso"]
+  };
+  const [simbolo, texto, cor] = mapa[estado] || ["?", estado, "aviso"];
+  return h("span", {class: "selo " + cor}, simbolo + " " + texto);
+}
+
+function seloTarefa(estado) {
+  const mapa = {
+    solicitada: ["↻", "Solicitada", "info"],
+    em_execucao: ["↻", "Em execução", "info"],
+    concluida: ["✔", "Concluída", "ok"],
+    falha: ["✖", "Falha", "erro"],
+    resultado_desconhecido: ["?", "Resultado desconhecido", "aviso"]
+  };
+  const [simbolo, texto, cor] = mapa[estado] || ["?", estado, "aviso"];
+  return h("span", {class: "selo " + cor}, simbolo + " " + texto);
+}
+
+function acompanharTarefa(tarefa) {
+  const painel = document.getElementById("painel-tarefa");
+  painel.hidden = false;
+  document.getElementById("tarefa-id").textContent = tarefa.id;
+  document.getElementById("tarefa-desc").textContent = tarefa.servico + " · " + tarefa.acao;
+  document.getElementById("tarefa-estado").replaceChildren(seloTarefa(tarefa.estado));
+  document.getElementById("tarefa-msg").textContent = tarefa.mensagem || "Aguardando execução…";
+  if (tarefaTimer) clearTimeout(tarefaTimer);
+
+  const verificar = async () => {
+    try {
+      const t = await api("/api/tarefas/" + encodeURIComponent(tarefa.id) + "/", {polling: true});
+      document.getElementById("tarefa-estado").replaceChildren(seloTarefa(t.estado));
+      document.getElementById("tarefa-msg").textContent = t.mensagem || "";
+      if (t.estado === "solicitada" || t.estado === "em_execucao") {
+        carregar();
+        tarefaTimer = setTimeout(verificar, 2000);
+        return;
+      }
+      if (t.estado === "concluida") notificar("ok", t.mensagem || "Tarefa VDI concluída.");
+      else if (t.estado === "resultado_desconhecido") notificar("aviso", t.mensagem || "Resultado desconhecido.");
+      else notificar("erro", t.mensagem || "A tarefa VDI falhou.");
+      carregar();
+    } catch (e) { notificar("erro", e.message); }
+  };
+  tarefaTimer = setTimeout(verificar, 1200);
+}
+
+async function operarInstancia(inst, acao) {
+  const desc = {
+    iniciar: "A VM será iniciada em modo headless no VirtualBox do host físico.",
+    desligar: "Será enviado sinal ACPI de desligamento para a VM (libera reserva de RAM ao desligar).",
+    excluir: "A VM será desligada e removida permanentemente do VirtualBox (a imagem base permanece intacta)."
+  };
+  const ok = await confirmar(
+    "Confirmar ação na instância VDI",
+    "VM: " + inst.nome_vm + " | Proprietário: " + inst.proprietario + " | Ação: " + acao.toUpperCase(),
+    desc[acao] || ""
+  );
+  if (!ok) return;
+  try {
+    const r = await postJson("/api/vdi/" + encodeURIComponent(inst.id) + "/acao/", {
+      acao, confirmado: true, forcar: false
+    });
+    notificar("info", "Ação VDI enfileirada (" + inst.nome_vm + " · " + acao + ").");
+    acompanharTarefa(r.tarefa);
+  } catch (e) { notificar("erro", e.message); }
+}
+
+async function carregar() {
+  mostrarErroCampo("erro-vdi", "");
+  try {
+    const d = await api("/api/vdi/");
+    const host = d.host || {};
+    const elHst = document.getElementById("h-status");
+    if (host.ok) {
+      elHst.replaceChildren(selo("ativo"), " ", h("small", {}, host.host || "Host Windows"));
+      document.getElementById("h-vbox").textContent = "VirtualBox " + (host.virtualbox || "—");
+      document.getElementById("h-cpu").textContent = host.cpu_pct + " %";
+      document.getElementById("h-ram").textContent =
+        "RAM usada: " + host.ram_usada_mb + " / " + host.ram_total_mb + " MB (livre: " + host.ram_livre_mb + " MB)";
+      document.getElementById("h-disco").textContent = host.disco_livre_gb + " GB livres";
+      const base = d.imagem_base || {};
+      document.getElementById("h-base").textContent =
+        "Disco " + (host.disco_unidade || "C:") + " (" + host.disco_total_gb + " GB) · Base " +
+        (base.nome || "BASE-LINUX-v1") + ": " + (base.estado || "desconhecida");
+    } else {
+      elHst.replaceChildren(selo("desconhecido"));
+      document.getElementById("h-vbox").textContent = host.erro || "Agente VDI offline";
+      document.getElementById("h-cpu").textContent = "—";
+      document.getElementById("h-ram").textContent = "Sem métricas do host físico";
+      document.getElementById("h-disco").textContent = "—";
+      document.getElementById("h-base").textContent = "";
+    }
+
+    const cap = d.capacidade || {};
+    document.getElementById("c-inst").textContent =
+      cap.instancias_ativas + " / " + cap.max_instancias + " VMs";
+    document.getElementById("c-ram").textContent =
+      "RAM alocada: " + cap.ram_alocada_mb + " / " + cap.max_ram_mb + " MB · Sua cota: " +
+      cap.minhas_instancias + "/" + cap.cota_usuario;
+
+    if (PODE_CRIAR) {
+      const selImg = document.getElementById("v-imagem");
+      if (!selImg.options.length) {
+        for (const img of (d.catalogo.imagens || [])) selImg.append(h("option", {value: img}, img));
+      }
+      const selPerf = document.getElementById("v-perfil");
+      if (!selPerf.options.length) {
+        for (const p of (d.catalogo.perfis || [])) selPerf.append(h("option", {value: p.chave}, p.rotulo));
+      }
+    }
+
+    const tb = document.getElementById("lista-instancias");
+    tb.replaceChildren();
+    if (!d.instancias || !d.instancias.length) {
+      tb.append(h("tr", {}, h("td", {colspan: 6, class: "vazio"}, "Nenhuma instância VDI provisionada ainda.")));
+    } else {
+      for (const inst of d.instancias) {
+        const acesso = inst.estado === "disponivel"
+          ? (inst.ip_acesso
+              ? h("code", {}, inst.protocolo_acesso.toUpperCase() + " " + inst.ip_acesso + ":" + inst.porta_acesso)
+              : h("small", {class: "mudo"}, "Aguardando IP via DHCP/Guest Additions (reconcilie após boot)"))
+          : h("small", {class: "mudo"}, inst.erro_ultimo || "Indisponível");
+
+        const acoes = inst.pode_operar
+          ? h("td", {},
+              inst.estado === "desligada"
+                ? h("button", {class: "btn pequeno", onclick: () => operarInstancia(inst, "iniciar")}, "Iniciar")
+                : null,
+              " ",
+              inst.estado === "disponivel"
+                ? h("button", {class: "btn sec pequeno", onclick: () => operarInstancia(inst, "desligar")}, "Desligar (ACPI)")
+                : null,
+              " ",
+              inst.estado !== "em_exclusao"
+                ? h("button", {class: "btn sec pequeno", onclick: () => operarInstancia(inst, "excluir")}, "Excluir")
+                : null)
+          : h("td", {}, h("small", {class: "mudo"}, "somente leitura"));
+
+        tb.append(h("tr", {},
+          h("td", {}, h("strong", {}, inst.nome_vm)),
+          h("td", {}, inst.proprietario),
+          h("td", {}, inst.imagem_base, h("br"), h("small", {}, inst.perfil_nome + " (" + inst.cpus + " vCPU · " + inst.ram_mb + " MB)")),
+          h("td", {}, seloVdi(inst.estado)),
+          h("td", {}, acesso),
+          acoes));
+      }
+    }
+  } catch (e) {
+    mostrarErroCampo("erro-vdi", e.message);
+    notificar("erro", e.message);
+  }
+}
+
+if (PODE_CRIAR) {
+  document.getElementById("form-criar").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    mostrarErroCampo("erro-criar", "");
+    const btn = document.getElementById("btn-criar");
+    btn.disabled = true;
+    try {
+      const payload = {
+        imagem_base: document.getElementById("v-imagem").value,
+        perfil: document.getElementById("v-perfil").value,
+        apelido: document.getElementById("v-apelido").value.trim().toLowerCase()
+      };
+      const r = await postJson("/api/vdi/criar/", payload);
+      notificar("info", "Provisionamento enfileirado: " + r.instancia.nome_vm);
+      document.getElementById("v-apelido").value = "";
+      if (r.tarefa) acompanharTarefa(r.tarefa);
+      carregar();
+    } catch (e) {
+      mostrarErroCampo("erro-criar", e.message);
+      notificar("erro", e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+if (EH_ADMIN) {
+  document.getElementById("btn-reconciliar").addEventListener("click", async () => {
+    try {
+      const r = await postJson("/api/vdi/reconciliar/", {});
+      notificar("info", "Reconciliação VDI enfileirada.");
+      acompanharTarefa(r.tarefa);
+    } catch (e) { notificar("erro", e.message); }
+  });
+}
+
+document.getElementById("btn-recarregar").addEventListener("click", carregar);
+carregar();
+</script>
+{% endblock %}

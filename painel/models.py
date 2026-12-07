@@ -103,3 +103,46 @@ class TarefaOperacional(models.Model):
 
     def __str__(self):
         return f"{self.servico}.{self.acao} [{self.estado}] ({self.id})"
+
+
+class InstanciaVDI(models.Model):
+    """Instância de desktop virtual sob demanda provisionada no VirtualBox do host físico."""
+
+    ESTADOS = [
+        ("solicitada", "Solicitada"),
+        ("em_criacao", "Em criação"),
+        ("iniciando", "Iniciando"),
+        ("disponivel", "Disponível"),
+        ("desligada", "Desligada"),
+        ("falha", "Falha"),
+        ("em_exclusao", "Em exclusão"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    nome_vm = models.CharField(max_length=80, unique=True)
+    proprietario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="instancias_vdi",
+    )
+    proprietario_nome = models.CharField(max_length=150, db_index=True)
+    imagem_base = models.CharField(max_length=80)
+    perfil_nome = models.CharField(max_length=40)
+    cpus = models.PositiveSmallIntegerField()
+    ram_mb = models.PositiveIntegerField()
+    estado = models.CharField(max_length=32, choices=ESTADOS, default="solicitada", db_index=True)
+    ip_acesso = models.CharField(max_length=64, blank=True, default="")
+    porta_acesso = models.PositiveIntegerField(default=3389)
+    protocolo_acesso = models.CharField(max_length=16, default="rdp")
+    erro_ultimo = models.TextField(blank=True, default="")
+    chave_idempotencia = models.CharField(max_length=120, blank=True, default="", db_index=True)
+    criado_em = models.DateTimeField(auto_now_add=True, db_index=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-criado_em"]
+
+    def __str__(self):
+        return f"{self.nome_vm} ({self.proprietario_nome}) [{self.estado}]"

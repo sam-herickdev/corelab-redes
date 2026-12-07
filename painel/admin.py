@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AlteracaoHostname, ContaAutorizada, RegistroAuditoria, TarefaOperacional
+from .models import AlteracaoHostname, ContaAutorizada, InstanciaVDI, RegistroAuditoria, TarefaOperacional
 
 
 @admin.register(ContaAutorizada)
@@ -63,6 +63,40 @@ class TarefaOperacionalAdmin(admin.ModelAdmin):
         "mensagem",
         "resultado",
         "chave_idempotencia",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(InstanciaVDI)
+class InstanciaVDIAdmin(admin.ModelAdmin):
+    list_display = ("nome_vm", "proprietario_nome", "imagem_base", "perfil_nome", "cpus", "ram_mb", "estado", "ip_acesso")
+    list_filter = ("estado", "perfil_nome", "imagem_base")
+    search_fields = ("nome_vm", "proprietario_nome", "ip_acesso")
+    readonly_fields = (
+        "id",
+        "nome_vm",
+        "proprietario",
+        "proprietario_nome",
+        "imagem_base",
+        "perfil_nome",
+        "cpus",
+        "ram_mb",
+        "estado",
+        "ip_acesso",
+        "porta_acesso",
+        "protocolo_acesso",
+        "erro_ultimo",
+        "chave_idempotencia",
+        "criado_em",
+        "atualizado_em",
     )
 
     def has_add_permission(self, request):

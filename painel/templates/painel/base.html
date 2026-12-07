@@ -28,6 +28,7 @@
     <a href="{% url 'usuarios' %}" {% if pagina == 'usuarios' %}aria-current="page"{% endif %}>Usuários</a>
     {% endif %}
     <a href="{% url 'fluxos' %}" {% if pagina == 'fluxos' %}aria-current="page"{% endif %}>Fluxos (NetFlow)</a>
+    <a href="{% url 'vdi' %}" {% if pagina == 'vdi' %}aria-current="page"{% endif %}>Laboratórios VDI</a>
   </nav>
   <header class="topo">
     <div><h1 class="titulo-app">Console integrado de serviços</h1><span class="etiqueta">N2 · Parte Final</span>

@@ -150,7 +150,8 @@ def _loop_worker():
 
 
 def _registrar_handlers_padrao():
-    from .integracao import agente, metricas, ssh
+    from .integracao import agente, metricas, ssh, vdi
+    from .models import InstanciaVDI
 
     def _criar_handler_servico(srv, acao_nome):
         def _exec(tarefa):
@@ -311,8 +312,103 @@ def _registrar_handlers_padrao():
         registrar_handler("dhcp", "restaurar", _handler_dhcp_restaurar)
     if ("netflow", "aplicar_config") not in _handlers:
         registrar_handler("netflow", "aplicar_config", _handler_netflow_aplicar)
+    def _handler_vdi_criar(tarefa):
+        inst_id = tarefa.parametros.get("instancia_id")
+        inst = InstanciaVDI.objects.filter(id=inst_id).first()
+        if inst is None:
+            raise ErroConsole("Instância VDI não encontrada no banco.", "nao_encontrada")
+        inst.estado = "em_criacao"
+        inst.erro_ultimo = ""
+        inst.save(update_fields=["estado", "erro_ultimo", "atualizado_em"])
+        try:
+            res = vdi.criar_instancia(
+                inst.nome_vm, inst.imagem_base, inst.cpus, inst.ram_mb, inst.proprietario_nome
+            )
+            inst.estado = "iniciando"
+            inst.ip_acesso = res.get("ip") or ""
+            inst.save(update_fields=["estado", "ip_acesso", "atualizado_em"])
+            inst.estado = "disponivel"
+            inst.save(update_fields=["estado", "atualizado_em"])
+        except Exception as e:
+            inst.estado = "falha"
+            inst.erro_ultimo = str(e)[:400]
+            inst.save(update_fields=["estado", "erro_ultimo", "atualizado_em"])
+            raise
+        return {
+            **res,
+            "instancia_id": str(inst.id),
+            "mensagem": f"Instância VDI {inst.nome_vm} criada e iniciada com sucesso.",
+        }
+
+    def _handler_vdi_iniciar(tarefa):
+        inst = InstanciaVDI.objects.filter(id=tarefa.parametros.get("instancia_id")).first()
+        if inst is None:
+            raise ErroConsole("Instância VDI não encontrada.", "nao_encontrada")
+        inst.estado = "iniciando"
+        inst.erro_ultimo = ""
+        inst.save(update_fields=["estado", "erro_ultimo", "atualizado_em"])
+        try:
+            res = vdi.iniciar_instancia(inst.nome_vm)
+            inst.estado = "disponivel"
+            if res.get("ip"):
+                inst.ip_acesso = res["ip"]
+            inst.save(update_fields=["estado", "ip_acesso", "atualizado_em"])
+        except Exception as e:
+            inst.estado = "falha"
+            inst.erro_ultimo = str(e)[:400]
+            inst.save(update_fields=["estado", "erro_ultimo", "atualizado_em"])
+            raise
+        return {**res, "mensagem": f"Instância VDI {inst.nome_vm} iniciada."}
+
+    def _handler_vdi_desligar(tarefa):
+        inst = InstanciaVDI.objects.filter(id=tarefa.parametros.get("instancia_id")).first()
+        if inst is None:
+            raise ErroConsole("Instância VDI não encontrada.", "nao_encontrada")
+        forcar = bool(tarefa.parametros.get("forcar", False))
+        res = vdi.desligar_instancia(inst.nome_vm, forcar=forcar)
+        inst.estado = "desligada"
+        inst.save(update_fields=["estado", "atualizado_em"])
+        return {**res, "mensagem": f"Instância VDI {inst.nome_vm} desligada ({res.get('acao', 'acpi')})."}
+
+    def _handler_vdi_excluir(tarefa):
+        inst = InstanciaVDI.objects.filter(id=tarefa.parametros.get("instancia_id")).first()
+        if inst is None:
+            raise ErroConsole("Instância VDI não encontrada.", "nao_encontrada")
+        nome_vm = inst.nome_vm
+        inst.estado = "em_exclusao"
+        inst.save(update_fields=["estado", "atualizado_em"])
+        try:
+            res = vdi.excluir_instancia(nome_vm)
+            inst.delete()
+        except Exception as e:
+            inst.estado = "falha"
+            inst.erro_ultimo = str(e)[:400]
+            inst.save(update_fields=["estado", "erro_ultimo", "atualizado_em"])
+            raise
+        return {**res, "mensagem": f"Instância VDI {nome_vm} excluída com sucesso."}
+
+    def _handler_vdi_reconciliar(tarefa):
+        res = vdi.reconciliar_instancias()
+        return {
+            **res,
+            "mensagem": (
+                f"Reconciliação VDI concluída: {res['atualizadas']} atualizada(s), "
+                f"{res['ausentes']} ausente(s), {res['total_host']} VM(s) no host."
+            ),
+        }
+
     if ("netflow", "restaurar_config") not in _handlers:
         registrar_handler("netflow", "restaurar_config", _handler_netflow_restaurar)
+    if ("vdi", "criar") not in _handlers:
+        registrar_handler("vdi", "criar", _handler_vdi_criar)
+    if ("vdi", "iniciar") not in _handlers:
+        registrar_handler("vdi", "iniciar", _handler_vdi_iniciar)
+    if ("vdi", "desligar") not in _handlers:
+        registrar_handler("vdi", "desligar", _handler_vdi_desligar)
+    if ("vdi", "excluir") not in _handlers:
+        registrar_handler("vdi", "excluir", _handler_vdi_excluir)
+    if ("vdi", "reconciliar") not in _handlers:
+        registrar_handler("vdi", "reconciliar", _handler_vdi_reconciliar)
 
 
 def iniciar_executor():
