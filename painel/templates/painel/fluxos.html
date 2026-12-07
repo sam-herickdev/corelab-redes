@@ -1,0 +1,407 @@
+{% extends "painel/base.html" %}
+{% block titulo %}Fluxos (NetFlow){% endblock %}
+{% block conteudo %}
+<div class="linha">
+  <div>
+    <h2>Coletor de fluxos de rede (NetFlow · Opção 25) · {{ servidor.nome }}</h2>
+    <p class="mudo">Coletor <code>nfcapd</code> (192.168.100.10:2055/UDP) + exportador <code>softflowd</code> (<code>enp0s8</code>)</p>
+  </div>
+  <div class="linha">
+    <div>
+      <label for="nf-limite">Limite</label>
+      <select id="nf-limite">
+        <option value="25">25 fluxos</option>
+        <option value="50" selected>50 fluxos</option>
+        <option value="100">100 fluxos</option>
+        <option value="200">200 fluxos</option>
+      </select>
+    </div>
+    <button id="btn-recarregar" class="btn sec" type="button">Atualizar</button>
+  </div>
+</div>
+
+<section class="card" style="margin-bottom:12px">
+  <h3>Estado e controle dos serviços NetFlow</h3>
+  <div class="rolagem">
+    <table>
+      <thead>
+        <tr>
+          <th>Serviço</th>
+          <th>Papel</th>
+          <th>Estado</th>
+          {% if papel == 'administrador' or papel == 'operador' %}<th>Ações</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>console-nfcapd</code></td>
+          <td>Coletor UDP/2055 (<code>/var/cache/nfdump</code>)</td>
+          <td id="st-nfcapd">—</td>
+          {% if papel == 'administrador' or papel == 'operador' %}
+          <td>
+            <button class="btn pequeno" type="button" data-ciclo-srv="console-nfcapd" data-ciclo-acao="iniciar">Iniciar</button>
+            <button class="btn sec pequeno" type="button" data-ciclo-srv="console-nfcapd" data-ciclo-acao="reiniciar">Reiniciar</button>
+            <button class="btn sec pequeno" type="button" data-ciclo-srv="console-nfcapd" data-ciclo-acao="parar">Parar</button>
+          </td>
+          {% endif %}
+        </tr>
+        <tr>
+          <td><code>console-softflowd</code></td>
+          <td>Exportador na interface <code id="nf-iface">enp0s8</code></td>
+          <td id="st-softflowd">—</td>
+          {% if papel == 'administrador' or papel == 'operador' %}
+          <td>
+            <button class="btn pequeno" type="button" data-ciclo-srv="console-softflowd" data-ciclo-acao="iniciar">Iniciar</button>
+            <button class="btn sec pequeno" type="button" data-ciclo-srv="console-softflowd" data-ciclo-acao="reiniciar">Reiniciar</button>
+            <button class="btn sec pequeno" type="button" data-ciclo-srv="console-softflowd" data-ciclo-acao="parar">Parar</button>
+          </td>
+          {% endif %}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="painel-tarefa" hidden aria-live="polite" style="margin-bottom:12px">
+  <div class="linha">
+    <div>
+      <strong>Acompanhamento da tarefa:</strong>
+      <code id="tarefa-id">—</code> · <span id="tarefa-desc">—</span>
+    </div>
+    <span id="tarefa-estado"></span>
+  </div>
+  <p id="tarefa-msg" class="mudo" style="margin:6px 0 0"></p>
+</section>
+
+<section class="cartoes" aria-label="Resumo de fluxos NetFlow">
+  <div class="card"><h3>Total de fluxos</h3><div class="valor" id="k-fluxos">0</div></div>
+  <div class="card"><h3>Total de pacotes</h3><div class="valor" id="k-pacotes">0</div></div>
+  <div class="card"><h3>Total de bytes</h3><div class="valor" id="k-bytes">0 B</div></div>
+  <div class="card"><h3>Alertas de limiar</h3><div class="valor" id="k-alertas">0</div><small id="k-limiar"></small></div>
+</section>
+
+<p class="campo-erro" id="erro-nf" role="alert"></p>
+<div id="aviso-nf" class="alerta aviso" hidden role="status"></div>
+<div id="lista-alertas" style="margin-bottom:12px"></div>
+
+<div class="abas" role="tablist" aria-label="Análise de fluxos">
+  <button role="tab" data-aba="talkers" aria-selected="true">Top Talkers (IPs)</button>
+  <button role="tab" data-aba="portas" aria-selected="false">Top Portas / Protocolos</button>
+  <button role="tab" data-aba="fluxos" aria-selected="false">Fluxos Recentes</button>
+</div>
+
+<section class="card" data-painel="talkers">
+  <h3>Principais emissores (Top Talkers)</h3>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>IP de origem</th><th>Fluxos</th><th>Pacotes</th><th>Volume</th></tr></thead>
+      <tbody id="tb-talkers"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" data-painel="portas" hidden>
+  <h3>Principais portas e protocolos de destino</h3>
+  <div class="rolagem">
+    <table>
+      <thead><tr><th>Protocolo</th><th>Porta destino</th><th>Fluxos</th><th>Pacotes</th><th>Volume</th></tr></thead>
+      <tbody id="tb-portas"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" data-painel="fluxos" hidden>
+  <h3>Fluxos recentes (<code>nfdump</code>)</h3>
+  <div class="rolagem">
+    <table>
+      <thead>
+        <tr>
+          <th>Início</th>
+          <th>Duração</th>
+          <th>Proto</th>
+          <th>Origem</th>
+          <th>Destino</th>
+          <th>Pacotes</th>
+          <th>Bytes</th>
+        </tr>
+      </thead>
+      <tbody id="tb-fluxos"></tbody>
+    </table>
+  </div>
+</section>
+
+{% if papel == 'administrador' %}
+<section class="card" style="margin-top:12px">
+  <h3>Configuração do NetFlow (<code>/etc/console/netflow.env</code>)</h3>
+  <form id="form-cfg" novalidate>
+    <div class="linha">
+      <div>
+        <label for="c-versao">Versão NetFlow</label>
+        <select id="c-versao">
+          <option value="5">v5</option>
+          <option value="9">v9</option>
+        </select>
+      </div>
+      <div>
+        <label for="c-maxlife">Maxlife (15 a 600 s)</label>
+        <input type="number" id="c-maxlife" min="15" max="600" required>
+      </div>
+      <div>
+        <label for="c-limiar">Limiar de alerta (1 a 10000 MB)</label>
+        <input type="number" id="c-limiar" min="1" max="10000" required>
+      </div>
+    </div>
+    <p class="campo-erro" id="erro-cfg" role="alert"></p>
+    <button class="btn" type="submit">Aplicar com backup</button>
+  </form>
+
+  <div style="margin-top:14px">
+    <div class="linha">
+      <div>
+        <label for="nf-backup">Backups anteriores</label>
+        <select id="nf-backup"></select>
+      </div>
+      <button class="btn sec" type="button" id="btn-restaurar">Restaurar backup selecionado</button>
+    </div>
+  </div>
+</section>
+{% else %}
+<p class="alerta aviso" style="margin-top:12px">Seu perfil ({{ papel }}) permite apenas consultar os fluxos de rede.</p>
+{% endif %}
+
+<dialog id="dlg-confirmar" aria-labelledby="conf-titulo">
+  <h3 id="conf-titulo">Confirmar operação</h3>
+  <p id="conf-resumo"></p>
+  <p id="conf-consequencia" class="mudo"></p>
+  <form method="dialog">
+    <button class="btn sec" value="nao">Cancelar</button>
+    <button class="btn" value="sim">Confirmar</button>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+const SERVIDOR_NOME = "{{ servidor.nome|escapejs }} · {{ servidor.ip|escapejs }}";
+const EH_ADMIN = "{{ papel|escapejs }}" === "administrador";
+let tarefaTimer = null;
+
+function confirmar(titulo, resumo, consequencia) {
+  return new Promise((resolve) => {
+    const dlg = document.getElementById("dlg-confirmar");
+    document.getElementById("conf-titulo").textContent = titulo;
+    document.getElementById("conf-resumo").textContent = resumo;
+    document.getElementById("conf-consequencia").textContent = consequencia;
+    dlg.returnValue = "";
+    dlg.addEventListener("close", () => resolve(dlg.returnValue === "sim"), {once: true});
+    dlg.showModal();
+  });
+}
+
+function seloTarefa(estado) {
+  const mapa = {
+    solicitada: ["↻", "Solicitada", "info"],
+    em_execucao: ["↻", "Em execução", "info"],
+    concluida: ["✔", "Concluída", "ok"],
+    falha: ["✖", "Falha", "erro"],
+    resultado_desconhecido: ["?", "Resultado desconhecido", "aviso"]
+  };
+  const [simbolo, texto, cor] = mapa[estado] || ["?", estado, "aviso"];
+  return h("span", {class: "selo " + cor}, simbolo + " " + texto);
+}
+
+function acompanharTarefa(tarefa) {
+  const painel = document.getElementById("painel-tarefa");
+  painel.hidden = false;
+  document.getElementById("tarefa-id").textContent = tarefa.id;
+  document.getElementById("tarefa-desc").textContent = tarefa.servico + " · " + tarefa.acao;
+  document.getElementById("tarefa-estado").replaceChildren(seloTarefa(tarefa.estado));
+  document.getElementById("tarefa-msg").textContent = tarefa.mensagem || "Aguardando execução…";
+  if (tarefaTimer) clearTimeout(tarefaTimer);
+
+  const verificar = async () => {
+    try {
+      const t = await api("/api/tarefas/" + encodeURIComponent(tarefa.id) + "/", {polling: true});
+      document.getElementById("tarefa-estado").replaceChildren(seloTarefa(t.estado));
+      document.getElementById("tarefa-msg").textContent = t.mensagem || "";
+      if (t.estado === "solicitada" || t.estado === "em_execucao") {
+        tarefaTimer = setTimeout(verificar, 1200);
+        return;
+      }
+      if (t.estado === "concluida") notificar("ok", t.mensagem || "Tarefa NetFlow concluída.");
+      else if (t.estado === "resultado_desconhecido") notificar("aviso", t.mensagem || "Resultado desconhecido.");
+      else notificar("erro", t.mensagem || "A tarefa falhou.");
+      carregar();
+    } catch (e) { notificar("erro", e.message); }
+  };
+  tarefaTimer = setTimeout(verificar, 800);
+}
+
+function renderEstado(alvo, st) {
+  const mapa = {active: "ativo", inactive: "inativo", failed: "falha"};
+  alvo.replaceChildren(
+    selo(mapa[st.active_state] || "desconhecido"),
+    " ", h("small", {}, (st.active_state || "?") + " (" + (st.sub_state || "?") + ")"));
+}
+
+async function carregar() {
+  mostrarErroCampo("erro-nf", "");
+  const limite = document.getElementById("nf-limite").value;
+  try {
+    const d = await api("/api/netflow/?limite=" + encodeURIComponent(limite));
+    renderEstado(document.getElementById("st-nfcapd"), d.servicos.nfcapd || {});
+    renderEstado(document.getElementById("st-softflowd"), d.servicos.softflowd || {});
+    document.getElementById("nf-iface").textContent = (d.config && d.config.interface) || "enp0s8";
+
+    document.getElementById("k-fluxos").textContent = d.totais.fluxos;
+    document.getElementById("k-pacotes").textContent = d.totais.pacotes;
+    document.getElementById("k-bytes").textContent = fmtBytes(d.totais.bytes);
+    document.getElementById("k-alertas").textContent = d.alertas.length;
+    document.getElementById("k-limiar").textContent = "Limiar: " + d.config.limiar_mb + " MB";
+
+    const aviso = document.getElementById("aviso-nf");
+    aviso.hidden = !d.mensagem;
+    aviso.textContent = d.mensagem || "";
+
+    const cxAlertas = document.getElementById("lista-alertas");
+    cxAlertas.replaceChildren();
+    for (const a of d.alertas) {
+      cxAlertas.append(h("div", {class: "alerta erro", role: "alert"}, "⚠ " + a.mensagem));
+    }
+
+    const tbT = document.getElementById("tb-talkers");
+    tbT.replaceChildren();
+    if (!d.top_talkers.length) {
+      tbT.append(h("tr", {}, h("td", {colspan: 4, class: "vazio"}, "Sem dados de emissores ainda.")));
+    } else {
+      for (const t of d.top_talkers) {
+        tbT.append(h("tr", {},
+          h("td", {}, h("code", {}, t.ip)),
+          h("td", {}, t.fluxos),
+          h("td", {}, t.pacotes),
+          h("td", {}, fmtBytes(t.bytes))));
+      }
+    }
+
+    const tbP = document.getElementById("tb-portas");
+    tbP.replaceChildren();
+    if (!d.top_portas.length) {
+      tbP.append(h("tr", {}, h("td", {colspan: 5, class: "vazio"}, "Sem dados de portas/protocolos ainda.")));
+    } else {
+      for (const p of d.top_portas) {
+        tbP.append(h("tr", {},
+          h("td", {}, p.protocolo),
+          h("td", {}, h("code", {}, p.porta)),
+          h("td", {}, p.fluxos),
+          h("td", {}, p.pacotes),
+          h("td", {}, fmtBytes(p.bytes))));
+      }
+    }
+
+    const tbF = document.getElementById("tb-fluxos");
+    tbF.replaceChildren();
+    if (!d.fluxos.length) {
+      tbF.append(h("tr", {}, h("td", {colspan: 7, class: "vazio"}, "Nenhum fluxo coletado ainda.")));
+    } else {
+      for (const f of d.fluxos) {
+        tbF.append(h("tr", {},
+          h("td", {}, h("small", {}, f.ts)),
+          h("td", {}, f.td + " s"),
+          h("td", {}, f.pr),
+          h("td", {}, h("code", {}, f.sa + ":" + f.sp)),
+          h("td", {}, h("code", {}, f.da + ":" + f.dp)),
+          h("td", {}, f.ipkt),
+          h("td", {}, fmtBytes(f.ibyt))));
+      }
+    }
+
+    if (EH_ADMIN) {
+      document.getElementById("c-versao").value = String(d.config.versao);
+      document.getElementById("c-maxlife").value = d.config.maxlife;
+      document.getElementById("c-limiar").value = d.config.limiar_mb;
+      const selBkp = document.getElementById("nf-backup");
+      selBkp.replaceChildren();
+      if (!d.backups || !d.backups.length) {
+        selBkp.append(h("option", {value: ""}, "(nenhum backup registrado)"));
+      } else {
+        for (const b of d.backups) selBkp.append(h("option", {value: b}, b));
+      }
+    }
+  } catch (e) {
+    mostrarErroCampo("erro-nf", e.message);
+    notificar("erro", e.message);
+  }
+}
+
+for (const b of document.querySelectorAll("[data-aba]")) {
+  b.addEventListener("click", () => {
+    document.querySelectorAll("[data-aba]").forEach((x) => x.setAttribute("aria-selected", x === b));
+    document.querySelectorAll("[data-painel]").forEach((p) => {
+      p.hidden = p.dataset.painel !== b.dataset.aba;
+    });
+  });
+}
+
+for (const btn of document.querySelectorAll("[data-ciclo-srv]")) {
+  btn.addEventListener("click", async () => {
+    const srv = btn.dataset.cicloSrv, acao = btn.dataset.cicloAcao;
+    const ok = await confirmar(
+      "Confirmar ação NetFlow",
+      "Servidor: " + SERVIDOR_NOME + " | Serviço: " + srv + " | Ação: " + acao.toUpperCase(),
+      acao === "parar"
+        ? "A coleta ou exportação de fluxos NetFlow ficará pausada até o serviço ser iniciado novamente."
+        : "O serviço será operado via agente local e verificado após a execução."
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/servicos/" + encodeURIComponent(srv) + "/acao/", {acao, confirmado: true});
+      notificar("info", "Tarefa enfileirada (" + srv + " · " + acao + ").");
+      acompanharTarefa(r.tarefa);
+    } catch (e) { notificar("erro", e.message); }
+  });
+}
+
+if (EH_ADMIN) {
+  document.getElementById("form-cfg").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    mostrarErroCampo("erro-cfg", "");
+    const versao = Number(document.getElementById("c-versao").value);
+    const maxlife = Number(document.getElementById("c-maxlife").value);
+    const limiar_mb = Number(document.getElementById("c-limiar").value);
+    const ok = await confirmar(
+      "Confirmar alteração de configuração NetFlow",
+      "Servidor: " + SERVIDOR_NOME + " | Versão: v" + versao + " | Maxlife: " + maxlife + "s | Limiar: " + limiar_mb + " MB",
+      "Será criado backup de /etc/console/netflow.env e o serviço console-softflowd será reiniciado (com rollback automático em erro)."
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/netflow/config/aplicar/", {versao, maxlife, limiar_mb});
+      notificar("info", "Alteração de configuração NetFlow enfileirada.");
+      acompanharTarefa(r.tarefa);
+    } catch (e) {
+      mostrarErroCampo("erro-cfg", e.message);
+      notificar("erro", e.message);
+    }
+  });
+
+  document.getElementById("btn-restaurar").addEventListener("click", async () => {
+    const backup = document.getElementById("nf-backup").value;
+    if (!backup) { notificar("aviso", "Selecione um backup para restaurar."); return; }
+    const ok = await confirmar(
+      "Confirmar restauração do NetFlow",
+      "Servidor: " + SERVIDOR_NOME + " | Backup: " + backup,
+      "O arquivo netflow.env será restaurado e o serviço console-softflowd será reiniciado."
+    );
+    if (!ok) return;
+    try {
+      const r = await postJson("/api/netflow/config/restaurar/", {backup, confirmado: true});
+      notificar("info", "Restauração da configuração NetFlow enfileirada.");
+      acompanharTarefa(r.tarefa);
+    } catch (e) { notificar("erro", e.message); }
+  });
+}
+
+document.getElementById("btn-recarregar").addEventListener("click", carregar);
+document.getElementById("nf-limite").addEventListener("change", carregar);
+carregar();
+</script>
+{% endblock %}

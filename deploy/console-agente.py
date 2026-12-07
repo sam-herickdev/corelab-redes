@@ -7,6 +7,10 @@ Nunca utiliza shell=True; toda operação passa por allowlists estritas.
 
 import csv
 from datetime import datetime, timezone
+try:
+    import grp
+except ImportError:
+    grp = None
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
@@ -24,9 +28,30 @@ PORT = int(os.environ.get("AGENTE_PORT", "8765"))
 TOKEN = os.environ.get("AGENTE_TOKEN", "").strip()
 BACKUP_ROOT = os.environ.get("AGENTE_BACKUP_DIR", "/var/backups/console-configs")
 
-SERVICOS_PERMITIDOS = {"apache2", "vsftpd", "postfix", "dovecot", "ssh", "named", "kea-dhcp4-server"}
+SERVICOS_PERMITIDOS = {
+    "apache2",
+    "vsftpd",
+    "postfix",
+    "dovecot",
+    "ssh",
+    "named",
+    "kea-dhcp4-server",
+    "console-nfcapd",
+    "console-softflowd",
+}
 ACOES_PERMITIDAS = {"start", "stop", "restart"}
 NOME_BACKUP_VALIDO = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
+
+NETFLOW_ENV = "/etc/console/netflow.env"
+NETFLOW_DIR = "/var/cache/nfdump"
+NETFLOW_PADRAO = {
+    "NETFLOW_INTERFACE": "enp0s8",
+    "NETFLOW_COLETOR": "192.168.100.10:2055",
+    "NETFLOW_VERSAO": "9",
+    "NETFLOW_MAXLIFE": "60",
+    "NETFLOW_EXPINT": "15",
+    "NETFLOW_LIMIAR_MB": "50",
+}
 
 KEA_CONF = "/etc/kea/kea-dhcp4.conf"
 KEA_LEASES = "/var/lib/kea/kea-leases4.csv"
@@ -736,9 +761,30 @@ def _ler_kea_leases(caminho_csv, reservas):
     return saida
 
 
+def _ajustar_permissoes_kea():
+    if not os.path.exists(KEA_CONF):
+        return
+    try:
+        if grp is not None:
+            gid = grp.getgrnam("_kea").gr_gid
+            os.chown(KEA_CONF, 0, gid)
+    except (KeyError, OSError, AttributeError):
+        pass
+    try:
+        os.chmod(KEA_CONF, 0o640)
+    except OSError:
+        pass
+
+
 def _validar_kea_e_recarregar():
+    _ajustar_permissoes_kea()
     bin_kea = "/usr/sbin/kea-dhcp4" if os.path.exists("/usr/sbin/kea-dhcp4") else "kea-dhcp4"
-    r_test = _rodar([bin_kea, "-t", KEA_CONF], timeout=15)
+    bin_runuser = shutil.which("runuser")
+    if bin_runuser:
+        cmd = [bin_runuser, "-u", "_kea", "--", bin_kea, "-t", KEA_CONF]
+    else:
+        cmd = [bin_kea, "-t", KEA_CONF]
+    r_test = _rodar(cmd, timeout=15)
     if r_test.returncode != 0:
         raise RuntimeError(f"kea-dhcp4 -t falhou: {(r_test.stderr or r_test.stdout).strip()[:200]}")
     ok_rel, err_rel = _recarregar_servico("kea-dhcp4-server", preferir_reload=False)
@@ -856,6 +902,7 @@ def _dhcp_adicionar_reserva(dados):
         estado = _validar_kea_e_recarregar()
     except Exception as e:
         _restaurar_arquivo(KEA_CONF, caminho_bkp)
+        _ajustar_permissoes_kea()
         _recarregar_servico("kea-dhcp4-server", preferir_reload=False)
         return 500, {
             "erro": "dhcp_falhou_rollback",
@@ -904,6 +951,7 @@ def _dhcp_remover_reserva(dados):
         estado = _validar_kea_e_recarregar()
     except Exception as e:
         _restaurar_arquivo(KEA_CONF, caminho_bkp)
+        _ajustar_permissoes_kea()
         _recarregar_servico("kea-dhcp4-server", preferir_reload=False)
         return 500, {
             "erro": "dhcp_falhou_rollback",
@@ -939,10 +987,261 @@ def _dhcp_restaurar(dados):
         estado = _validar_kea_e_recarregar()
     except Exception as e:
         _restaurar_arquivo(KEA_CONF, bkp_seg_caminho)
+        _ajustar_permissoes_kea()
         _recarregar_servico("kea-dhcp4-server", preferir_reload=False)
         return 500, {
             "erro": "dhcp_restaurar_falhou",
             "mensagem": f"Falha ao restaurar configuração DHCP ({str(e)[:160]}). Estado anterior mantido.",
+            "backup_seguranca": bkp_seg_nome,
+        }
+
+    return 200, {"ok": True, "backup": nome_backup, "estado": estado}
+
+
+def _ler_netflow_env():
+    cfg = dict(NETFLOW_PADRAO)
+    if os.path.isfile(NETFLOW_ENV):
+        with open(NETFLOW_ENV, encoding="utf-8", errors="replace") as f:
+            for linha in f:
+                limpa = linha.strip()
+                if not limpa or limpa.startswith("#") or "=" not in limpa:
+                    continue
+                k, v = limpa.split("=", 1)
+                k = k.strip()
+                if k in cfg:
+                    cfg[k] = v.strip().strip("'\"")
+    return cfg
+
+
+def _gravar_netflow_env(cfg):
+    os.makedirs(os.path.dirname(NETFLOW_ENV), exist_ok=True)
+    ordem = (
+        "NETFLOW_INTERFACE",
+        "NETFLOW_COLETOR",
+        "NETFLOW_VERSAO",
+        "NETFLOW_MAXLIFE",
+        "NETFLOW_EXPINT",
+        "NETFLOW_LIMIAR_MB",
+    )
+    with open(NETFLOW_ENV, "w", encoding="utf-8") as f:
+        for k in ordem:
+            f.write(f"{k}={cfg.get(k, NETFLOW_PADRAO[k])}\n")
+    try:
+        os.chmod(NETFLOW_ENV, 0o640)
+    except OSError:
+        pass
+
+
+def _netflow_resumo(limite_raw=50):
+    try:
+        limite = max(10, min(int(limite_raw), 200))
+    except (TypeError, ValueError):
+        limite = 50
+
+    cfg = _ler_netflow_env()
+    try:
+        limiar_mb = max(1, int(cfg.get("NETFLOW_LIMIAR_MB", 50)))
+    except ValueError:
+        limiar_mb = 50
+
+    base = {
+        "servicos": {
+            "nfcapd": _estado_systemd("console-nfcapd"),
+            "softflowd": _estado_systemd("console-softflowd"),
+        },
+        "config": {
+            "interface": cfg["NETFLOW_INTERFACE"],
+            "coletor": cfg["NETFLOW_COLETOR"],
+            "versao": int(cfg["NETFLOW_VERSAO"]) if str(cfg["NETFLOW_VERSAO"]).isdigit() else 9,
+            "maxlife": int(cfg["NETFLOW_MAXLIFE"]) if str(cfg["NETFLOW_MAXLIFE"]).isdigit() else 60,
+            "expint": int(cfg["NETFLOW_EXPINT"]) if str(cfg["NETFLOW_EXPINT"]).isdigit() else 15,
+            "limiar_mb": limiar_mb,
+        },
+        "backups": _listar_backups("netflow"),
+        "fluxos": [],
+        "top_talkers": [],
+        "top_portas": [],
+        "totais": {"fluxos": 0, "pacotes": 0, "bytes": 0},
+        "alertas": [],
+        "mensagem": "",
+    }
+
+    bin_nfdump = shutil.which("nfdump")
+    arquivos = []
+    if os.path.isdir(NETFLOW_DIR):
+        arquivos = [
+            f
+            for f in os.listdir(NETFLOW_DIR)
+            if f.startswith("nfcapd.") and not f.startswith("nfcapd.current")
+        ]
+    if not bin_nfdump or not arquivos:
+        base["mensagem"] = "Aguardando primeira janela de fluxos (até 60s)"
+        return 200, base
+
+    r = _rodar([bin_nfdump, "-R", NETFLOW_DIR, "-q", "-o", "csv", "-c", str(limite)], timeout=15)
+    if r.returncode != 0:
+        base["mensagem"] = "Aguardando primeira janela de fluxos (até 60s)"
+        return 200, base
+
+    leitor = csv.reader(r.stdout.splitlines())
+    cabecalho = next(leitor, None)
+    if not cabecalho:
+        base["mensagem"] = "Aguardando primeira janela de fluxos (até 60s)"
+        return 200, base
+
+    idx = {col.strip().lower(): i for i, col in enumerate(cabecalho)}
+    campos_nec = ("ts", "te", "td", "sa", "da", "sp", "dp", "pr", "ipkt", "ibyt")
+    if not all(c in idx for c in campos_nec):
+        base["mensagem"] = "Aguardando primeira janela de fluxos (até 60s)"
+        return 200, base
+
+    fluxos = []
+    por_ip = {}
+    por_porta = {}
+    total_pacotes = 0
+    total_bytes = 0
+
+    for linha in leitor:
+        if not linha or linha[0].strip().lower().startswith("summary"):
+            break
+        if len(linha) <= max(idx[c] for c in campos_nec):
+            continue
+        try:
+            ipkt = int(linha[idx["ipkt"]].strip())
+            ibyt = int(linha[idx["ibyt"]].strip())
+        except ValueError:
+            continue
+        sa = linha[idx["sa"]].strip()
+        da = linha[idx["da"]].strip()
+        sp = linha[idx["sp"]].strip()
+        dp = linha[idx["dp"]].strip()
+        pr = linha[idx["pr"]].strip()
+        item = {
+            "ts": linha[idx["ts"]].strip(),
+            "te": linha[idx["te"]].strip(),
+            "td": linha[idx["td"]].strip(),
+            "sa": sa,
+            "da": da,
+            "sp": sp,
+            "dp": dp,
+            "pr": pr,
+            "ipkt": ipkt,
+            "ibyt": ibyt,
+        }
+        fluxos.append(item)
+        total_pacotes += ipkt
+        total_bytes += ibyt
+
+        t_ip = por_ip.setdefault(sa, {"ip": sa, "fluxos": 0, "pacotes": 0, "bytes": 0})
+        t_ip["fluxos"] += 1
+        t_ip["pacotes"] += ipkt
+        t_ip["bytes"] += ibyt
+
+        chave_p = (pr, dp)
+        t_p = por_porta.setdefault(
+            chave_p, {"protocolo": pr, "porta": dp, "fluxos": 0, "pacotes": 0, "bytes": 0}
+        )
+        t_p["fluxos"] += 1
+        t_p["pacotes"] += ipkt
+        t_p["bytes"] += ibyt
+
+    top_talkers = sorted(por_ip.values(), key=lambda x: x["bytes"], reverse=True)[:10]
+    top_portas = sorted(por_porta.values(), key=lambda x: x["bytes"], reverse=True)[:10]
+    limiar_bytes = limiar_mb * 1024 * 1024
+    alertas = [
+        {
+            "ip": t["ip"],
+            "bytes": t["bytes"],
+            "mb": round(t["bytes"] / (1024 * 1024), 2),
+            "limiar_mb": limiar_mb,
+            "mensagem": f"IP {t['ip']} excedeu o limiar de {limiar_mb} MB ({round(t['bytes'] / 1048576, 2)} MB).",
+        }
+        for t in top_talkers
+        if t["bytes"] >= limiar_bytes
+    ]
+
+    base["fluxos"] = fluxos
+    base["top_talkers"] = top_talkers
+    base["top_portas"] = top_portas
+    base["totais"] = {"fluxos": len(fluxos), "pacotes": total_pacotes, "bytes": total_bytes}
+    base["alertas"] = alertas
+    if not fluxos:
+        base["mensagem"] = "Aguardando primeira janela de fluxos (até 60s)"
+    return 200, base
+
+
+def _netflow_aplicar_config(dados):
+    try:
+        versao = int(dados.get("versao"))
+        maxlife = int(dados.get("maxlife"))
+        limiar_mb = int(dados.get("limiar_mb"))
+    except (TypeError, ValueError):
+        return 400, {"erro": "parametro_invalido", "mensagem": "Versão, maxlife e limiar devem ser inteiros."}
+
+    if versao not in (5, 9):
+        return 400, {"erro": "versao_invalida", "mensagem": "Versão NetFlow permitida: 5 ou 9."}
+    if not (15 <= maxlife <= 600):
+        return 400, {"erro": "maxlife_invalido", "mensagem": "maxlife deve estar entre 15 e 600 segundos."}
+    if not (1 <= limiar_mb <= 10000):
+        return 400, {"erro": "limiar_invalido", "mensagem": "Limiar deve estar entre 1 e 10000 MB."}
+
+    atual = _ler_netflow_env()
+    novo = dict(atual)
+    novo["NETFLOW_VERSAO"] = str(versao)
+    novo["NETFLOW_MAXLIFE"] = str(maxlife)
+    novo["NETFLOW_LIMIAR_MB"] = str(limiar_mb)
+
+    nome_bkp, caminho_bkp = _criar_backup("netflow", NETFLOW_ENV)
+    try:
+        _gravar_netflow_env(novo)
+        ok_rel, err_rel = _recarregar_servico("console-softflowd", preferir_reload=False)
+        if not ok_rel:
+            raise RuntimeError(f"restart console-softflowd falhou: {err_rel}")
+        estado = _estado_systemd("console-softflowd")
+        if estado["active_state"] != "active":
+            raise RuntimeError(f"console-softflowd não permaneceu ativo ({estado['active_state']})")
+    except Exception as e:
+        _restaurar_arquivo(NETFLOW_ENV, caminho_bkp)
+        _recarregar_servico("console-softflowd", preferir_reload=False)
+        return 500, {
+            "erro": "netflow_falhou_rollback",
+            "mensagem": f"Falha ao aplicar configuração NetFlow ({str(e)[:160]}). Backup restaurado automaticamente.",
+            "backup_restaurado": nome_bkp,
+        }
+
+    return 200, {
+        "ok": True,
+        "config": {"versao": versao, "maxlife": maxlife, "limiar_mb": limiar_mb},
+        "backup": nome_bkp,
+        "estado": estado,
+    }
+
+
+def _netflow_restaurar_config(dados):
+    nome_backup = dados.get("backup", "")
+    if not isinstance(nome_backup, str) or not NOME_BACKUP_VALIDO.match(nome_backup) or ".." in nome_backup:
+        return 400, {"erro": "backup_invalido", "mensagem": "Nome de backup inválido."}
+
+    pasta = os.path.realpath(_dir_backup("netflow"))
+    caminho = os.path.realpath(os.path.join(pasta, nome_backup))
+    if not caminho.startswith(pasta + os.sep) or not os.path.isfile(caminho):
+        return 404, {"erro": "nao_encontrado", "mensagem": "Backup NetFlow não encontrado."}
+
+    bkp_seg_nome, bkp_seg_caminho = _criar_backup("netflow", NETFLOW_ENV)
+    try:
+        _restaurar_arquivo(NETFLOW_ENV, caminho)
+        ok_rel, err_rel = _recarregar_servico("console-softflowd", preferir_reload=False)
+        if not ok_rel:
+            raise RuntimeError(f"restart console-softflowd falhou: {err_rel}")
+        estado = _estado_systemd("console-softflowd")
+        if estado["active_state"] != "active":
+            raise RuntimeError(f"console-softflowd não permaneceu ativo ({estado['active_state']})")
+    except Exception as e:
+        _restaurar_arquivo(NETFLOW_ENV, bkp_seg_caminho)
+        _recarregar_servico("console-softflowd", preferir_reload=False)
+        return 500, {
+            "erro": "netflow_restaurar_falhou",
+            "mensagem": f"Falha ao restaurar NetFlow ({str(e)[:160]}). Estado anterior mantido.",
             "backup_seguranca": bkp_seg_nome,
         }
 
@@ -1002,6 +1301,11 @@ class AgenteHandler(BaseHTTPRequestHandler):
         elif parsed.path == "/dhcp/estado":
             st, body = _dhcp_estado()
             self._responder(st, body)
+        elif parsed.path == "/netflow/resumo":
+            qs = parse_qs(parsed.query)
+            limite = (qs.get("limite") or ["50"])[0]
+            st, body = _netflow_resumo(limite)
+            self._responder(st, body)
         else:
             self._responder(404, {"erro": "nao_encontrado", "mensagem": "Rota inexistente."})
 
@@ -1040,6 +1344,12 @@ class AgenteHandler(BaseHTTPRequestHandler):
             self._responder(st, body)
         elif parsed.path == "/dhcp/restaurar":
             st, body = _dhcp_restaurar(dados)
+            self._responder(st, body)
+        elif parsed.path == "/netflow/config/aplicar":
+            st, body = _netflow_aplicar_config(dados)
+            self._responder(st, body)
+        elif parsed.path == "/netflow/config/restaurar":
+            st, body = _netflow_restaurar_config(dados)
             self._responder(st, body)
         else:
             self._responder(404, {"erro": "nao_encontrado", "mensagem": "Rota inexistente."})

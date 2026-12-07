@@ -178,6 +178,11 @@ def pagina_dhcp(request):
 
 
 @exige()
+def pagina_fluxos(request):
+    return render(request, "painel/fluxos.html", {"pagina": "fluxos"})
+
+
+@exige()
 def pagina_logs(request):
     return render(request, "painel/logs.html", {"pagina": "logs", "fontes": logs.fontes()})
 
@@ -813,6 +818,79 @@ def api_dhcp_restaurar(request):
             servidor=settings.SERVIDOR["nome"].lower(),
             servico="dhcp",
             acao="restaurar",
+            parametros={"backup": backup},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+# --- NetFlow / Fluxos de rede (Opção 25 via agente + executor) ---------------------------
+@exige()
+@require_GET
+def api_netflow_resumo(request):
+    try:
+        return JsonResponse(agente.netflow_resumo(request.GET.get("limite", 50)))
+    except ErroConsole as e:
+        return _erro(e)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_netflow_config_aplicar(request):
+    dados = _ler_payload(request)
+    try:
+        versao = int(dados.get("versao"))
+        maxlife = int(dados.get("maxlife"))
+        limiar_mb = int(dados.get("limiar_mb"))
+    except (TypeError, ValueError):
+        return JsonResponse(
+            {"erro": "parametro_invalido", "mensagem": "Versão, maxlife e limiar devem ser inteiros."},
+            status=400,
+        )
+    if versao not in (5, 9):
+        return JsonResponse({"erro": "versao_invalida", "mensagem": "Versão NetFlow permitida: 5 ou 9."}, status=400)
+    if not (15 <= maxlife <= 600):
+        return JsonResponse(
+            {"erro": "maxlife_invalido", "mensagem": "maxlife deve estar entre 15 e 600 segundos."}, status=400
+        )
+    if not (1 <= limiar_mb <= 10000):
+        return JsonResponse(
+            {"erro": "limiar_invalido", "mensagem": "Limiar deve estar entre 1 e 10000 MB."}, status=400
+        )
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="netflow",
+            acao="aplicar_config",
+            parametros={"versao": versao, "maxlife": maxlife, "limiar_mb": limiar_mb},
+            chave_idempotencia=(dados.get("chave_idempotencia") or ""),
+        )
+    except ErroConsole as e:
+        return _erro(e)
+    return JsonResponse({"tarefa": executor.serializar_tarefa(tarefa)}, status=202)
+
+
+@exige(papeis=("administrador",))
+@require_POST
+def api_netflow_config_restaurar(request):
+    dados = _ler_payload(request)
+    if dados.get("confirmado") not in (True, "true", "1", "sim"):
+        return JsonResponse(
+            {"erro": "confirmacao_obrigatoria", "mensagem": "Confirme explicitamente a restauração do NetFlow."},
+            status=400,
+        )
+    backup = (dados.get("backup") or "").strip()
+    if not backup or "/" in backup or "\\" in backup or ".." in backup:
+        return JsonResponse({"erro": "backup_invalido", "mensagem": "Nome de backup inválido."}, status=400)
+    try:
+        tarefa = executor.enfileirar_tarefa(
+            request=request,
+            servidor=settings.SERVIDOR["nome"].lower(),
+            servico="netflow",
+            acao="restaurar_config",
             parametros={"backup": backup},
             chave_idempotencia=(dados.get("chave_idempotencia") or ""),
         )

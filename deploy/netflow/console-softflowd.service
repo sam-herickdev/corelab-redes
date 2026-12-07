@@ -1,0 +1,14 @@
+[Unit]
+Description=Exportador NetFlow (softflowd) do Console N2 na interface enp0s8
+After=network-online.target console-nfcapd.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/console/netflow.env
+ExecStart=/usr/sbin/softflowd -D -i ${NETFLOW_INTERFACE} -n ${NETFLOW_COLETOR} -v ${NETFLOW_VERSAO} -t maxlife=${NETFLOW_MAXLIFE} -t expint=${NETFLOW_EXPINT}
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+[Unit]
+Description=Coletor NetFlow (nfcapd) do Console N2 na rede interna
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=/bin/mkdir -p /var/cache/nfdump
+ExecStart=/usr/bin/nfcapd -b 192.168.100.10 -p 2055 -l /var/cache/nfdump -t 60 -S 0
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -77,6 +77,14 @@ def teste_protocolo(host, porta, proto, timeout=3, servico_ativo=None):
         else:
             resultado["erro"] = "serviço inativo"
         return resultado
+    if proto == "netflow":
+        resultado["ms"] = 0.0
+        if servico_ativo:
+            resultado["ok"] = True
+            resultado["banner"] = "UDP/2055 (coletor ativo)"
+        else:
+            resultado["erro"] = "coletor inativo"
+        return resultado
     try:
         with socket.create_connection((host, porta), timeout=timeout) as s:
             s.settimeout(timeout)

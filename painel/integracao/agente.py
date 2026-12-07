@@ -14,7 +14,17 @@ from .erros import ErroConsole
 log = logging.getLogger("painel.agente")
 TIMEOUT_PADRAO = 20
 
-SERVICOS_CICLO = ("apache2", "vsftpd", "postfix", "dovecot", "ssh", "named", "kea-dhcp4-server")
+SERVICOS_CICLO = (
+    "apache2",
+    "vsftpd",
+    "postfix",
+    "dovecot",
+    "ssh",
+    "named",
+    "kea-dhcp4-server",
+    "console-nfcapd",
+    "console-softflowd",
+)
 ACOES_CICLO = {
     "iniciar": "start",
     "parar": "stop",
@@ -172,3 +182,27 @@ def dhcp_restaurar(backup):
     if not backup or "/" in backup or "\\" in backup or ".." in backup:
         raise ErroConsole("Nome de backup inválido.", "backup_invalido")
     return _requisicao("POST", "/dhcp/restaurar", {"backup": backup}, timeout=30)
+
+
+def netflow_resumo(limite=50):
+    try:
+        lim = max(10, min(int(limite), 200))
+    except (TypeError, ValueError):
+        lim = 50
+    qs = urllib.parse.urlencode({"limite": lim})
+    return _requisicao("GET", f"/netflow/resumo?{qs}", timeout=15)
+
+
+def netflow_aplicar_config(versao, maxlife, limiar_mb):
+    return _requisicao(
+        "POST",
+        "/netflow/config/aplicar",
+        {"versao": int(versao), "maxlife": int(maxlife), "limiar_mb": int(limiar_mb)},
+        timeout=30,
+    )
+
+
+def netflow_restaurar_config(backup):
+    if not backup or "/" in backup or "\\" in backup or ".." in backup:
+        raise ErroConsole("Nome de backup inválido.", "backup_invalido")
+    return _requisicao("POST", "/netflow/config/restaurar", {"backup": backup}, timeout=30)

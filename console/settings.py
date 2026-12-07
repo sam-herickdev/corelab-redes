@@ -213,6 +213,14 @@ SERVICOS = [
         "porta": 67,
         "proto": "dhcp",
     },
+    {
+        "chave": "netflow",
+        "rotulo": "NetFlow · Fluxos",
+        "aba": "netflow",
+        "unidades": ["console-nfcapd.service"],
+        "porta": 2055,
+        "proto": "netflow",
+    },
 ]
 
 # FTP (usa o endereço do vsftpd da N1, mesmo com o backend no próprio Debian)
@@ -272,4 +280,5 @@ LOGS = {
     "ssh": {"rotulo": "OpenSSH", "unidade": "ssh.service"},
     "dns": {"rotulo": "BIND 9 (DNS)", "arquivo": None, "unidade": "named.service"},
     "dhcp": {"rotulo": "Kea (DHCPv4)", "arquivo": None, "unidade": "kea-dhcp4-server.service"},
+    "netflow": {"rotulo": "NetFlow (nfcapd)", "arquivo": None, "unidade": "console-nfcapd.service"},
 }

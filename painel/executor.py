@@ -283,8 +283,36 @@ def _registrar_handlers_padrao():
         registrar_handler("dhcp", "adicionar_reserva", _handler_dhcp_adicionar)
     if ("dhcp", "remover_reserva") not in _handlers:
         registrar_handler("dhcp", "remover_reserva", _handler_dhcp_remover)
+    def _handler_netflow_aplicar(tarefa):
+        p = tarefa.parametros
+        res = agente.netflow_aplicar_config(
+            p.get("versao"), p.get("maxlife"), p.get("limiar_mb")
+        )
+        metricas.atualizar_servicos_agora()
+        cfg = res.get("config", {})
+        return {
+            **res,
+            "mensagem": (
+                f"NetFlow: v{cfg.get('versao')}, maxlife={cfg.get('maxlife')}s, "
+                f"limiar={cfg.get('limiar_mb')} MB (backup {res.get('backup')})."
+            ),
+        }
+
+    def _handler_netflow_restaurar(tarefa):
+        p = tarefa.parametros
+        res = agente.netflow_restaurar_config(p.get("backup", ""))
+        metricas.atualizar_servicos_agora()
+        return {
+            **res,
+            "mensagem": f"NetFlow: backup {res.get('backup')} restaurado com sucesso.",
+        }
+
     if ("dhcp", "restaurar") not in _handlers:
         registrar_handler("dhcp", "restaurar", _handler_dhcp_restaurar)
+    if ("netflow", "aplicar_config") not in _handlers:
+        registrar_handler("netflow", "aplicar_config", _handler_netflow_aplicar)
+    if ("netflow", "restaurar_config") not in _handlers:
+        registrar_handler("netflow", "restaurar_config", _handler_netflow_restaurar)
 
 
 def iniciar_executor():
