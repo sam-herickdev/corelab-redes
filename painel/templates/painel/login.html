@@ -3,16 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Entrar · Console N2</title>
+  <title>Entrar · CoreLab</title>
   <link rel="stylesheet" href="{% static 'painel/console.css' %}">
   <script>(function(){try{if(localStorage.getItem("console_tema")==="escuro")document.documentElement.dataset.tema="escuro";}catch(_){}})();</script>
 </head>
 <body>
-<main class="login card">
+<main class="login card login-card" id="login-card">
   <div class="login-topo">
-    <div>
-      <h1>Console integrado de serviços</h1>
-      <p class="mudo">Redes de Computadores II · N2 · Parte Final</p>
+    <div class="login-marca">
+      <svg class="logo-if" viewBox="0 0 36 48" width="28" height="36" aria-hidden="true">
+        <circle cx="6" cy="6" r="5" fill="var(--if-circulo)"></circle>
+        <rect x="13" y="1" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+        <rect x="25" y="1" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+        <rect x="1" y="13" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+        <rect x="13" y="13" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+        <rect x="1" y="25" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+        <rect x="13" y="25" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+        <rect x="25" y="25" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+        <rect x="1" y="37" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+        <rect x="13" y="37" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+      </svg>
+      <div>
+        <h1 class="marca-nome marca-login"><span class="marca-core">Core</span><span class="marca-lab">Lab</span></h1>
+        <p class="mudo" style="margin:2px 0 0">Console Integrado de Redes · Campus Acopiara</p>
+      </div>
     </div>
     <button type="button" id="btn-tema" class="btn sec pequeno btn-tema" aria-label="Alternar tema claro/escuro" title="Alternar tema">
       <svg class="ico-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -43,6 +57,7 @@
 <script>
 (function(){
   var btn = document.getElementById("btn-tema");
+  var card = document.getElementById("login-card");
   if (!btn) return;
   function atualizar() {
     var escuro = document.documentElement.dataset.tema === "escuro";
@@ -59,6 +74,14 @@
     } else {
       delete document.documentElement.dataset.tema;
       try { localStorage.setItem("console_tema", "claro"); } catch (_) {}
+    }
+    btn.classList.remove("girando");
+    void btn.offsetWidth;
+    btn.classList.add("girando");
+    if (card) {
+      card.classList.remove("tema-onda");
+      void card.offsetWidth;
+      card.classList.add("tema-onda");
     }
     atualizar();
   });

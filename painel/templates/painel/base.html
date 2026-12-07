@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token }}">
-  <title>{% block titulo %}Console{% endblock %} · Console N2</title>
+  <title>{% block titulo %}Console{% endblock %} · CoreLab</title>
   <link rel="stylesheet" href="{% static 'painel/console.css' %}">
   <script>(function(){try{var d=document.documentElement.dataset;if(localStorage.getItem("console_tema")==="escuro")d.tema="escuro";if(localStorage.getItem("console_menu")==="recolhido")d.menu="recolhido";}catch(_){}})();</script>
 </head>
@@ -13,7 +13,21 @@
 <div class="app">
   <nav class="menu" aria-label="Menu principal">
     <div class="menu-topo">
-      <div class="marca"><span class="menu-rotulo"><strong>IFCE</strong> · Console N2</span></div>
+      <div class="marca" title="CoreLab · IFCE">
+        <svg class="logo-if" viewBox="0 0 36 48" width="24" height="32" aria-hidden="true">
+          <circle cx="6" cy="6" r="5" fill="var(--if-circulo)"></circle>
+          <rect x="13" y="1" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+          <rect x="25" y="1" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+          <rect x="1" y="13" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+          <rect x="13" y="13" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+          <rect x="1" y="25" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+          <rect x="13" y="25" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+          <rect x="25" y="25" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+          <rect x="1" y="37" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+          <rect x="13" y="37" width="10" height="10" rx="2" fill="var(--if-modulo)"></rect>
+        </svg>
+        <span class="marca-nome"><span class="marca-core">Core</span><span class="marca-lab">Lab</span></span>
+      </div>
       <button type="button" id="btn-menu" class="btn-menu" aria-label="Recolher ou expandir menu" aria-expanded="true" title="Recolher menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="15 18 9 12 15 6"></polyline>
@@ -81,30 +95,32 @@
     {% endif %}
     {% endif %}
   </nav>
-  <header class="topo">
-    <div><h1 class="titulo-app">Console integrado de serviços</h1><span class="etiqueta">N2 · Parte Final</span>
+  <div class="app-corpo">
+    <header class="topo">
+      <div><h1 class="titulo-app">CoreLab · Console Integrado de Redes</h1><span class="etiqueta">N2 · Parte Final</span>
+        </div>
+      <div class="topo-dir">
+        <span class="pilula" title="Servidor selecionado">Servidor: {{ servidor.nome }} ·
+          {{ servidor.ip }}</span>
+        <span class="pilula" title="Usuário e perfil">{{ request.user.username }} ·
+          {{ papel|default:"sem perfil" }}</span>
+        <button type="button" id="btn-tema" class="btn sec pequeno btn-tema" aria-label="Alternar tema claro/escuro" title="Alternar tema">
+          <svg class="ico-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+          <svg class="ico-lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <form method="post" action="{% url 'sair' %}">{% csrf_token %}<button
+          class="btn sec pequeno">Sair</button></form>
       </div>
-    <div class="topo-dir">
-      <span class="pilula" title="Servidor selecionado">Servidor: {{ servidor.nome }} ·
-        {{ servidor.ip }}</span>
-      <span class="pilula" title="Usuário e perfil">{{ request.user.username }} ·
-        {{ papel|default:"sem perfil" }}</span>
-      <button type="button" id="btn-tema" class="btn sec pequeno btn-tema" aria-label="Alternar tema claro/escuro" title="Alternar tema">
-        <svg class="ico-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4"></circle>
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
-        </svg>
-        <svg class="ico-lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-        </svg>
-      </button>
-      <form method="post" action="{% url 'sair' %}">{% csrf_token %}<button
-        class="btn sec pequeno">Sair</button></form>
+    </header>
+    <div class="conteudo-wrap">
+      <div id="faixa" class="faixa" role="alert" hidden></div>
+      <main id="conteudo" class="conteudo">{% block conteudo %}{% endblock %}</main>
     </div>
-  </header>
-  <div class="conteudo-wrap">
-    <div id="faixa" class="faixa" role="alert" hidden></div>
-    <main id="conteudo" class="conteudo">{% block conteudo %}{% endblock %}</main>
   </div>
 </div>
 <div id="toasts" class="toasts" aria-live="polite"></div>

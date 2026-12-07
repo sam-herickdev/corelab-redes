@@ -144,7 +144,6 @@ function mostrarErroCampo(id, texto) { document.getElementById(id).textContent =
 (function iniciarTema() {
   const btn = document.getElementById("btn-tema");
   if (!btn) return;
-  let timerTransicao = null;
   const atualizarRotulo = () => {
     const escuro = document.documentElement.dataset.tema === "escuro";
     btn.setAttribute("aria-pressed", escuro ? "true" : "false");
@@ -153,12 +152,6 @@ function mostrarErroCampo(id, texto) { document.getElementById(id).textContent =
   };
   atualizarRotulo();
   btn.addEventListener("click", () => {
-    document.documentElement.classList.add("tema-transicao");
-    if (timerTransicao) clearTimeout(timerTransicao);
-    timerTransicao = setTimeout(() => {
-      document.documentElement.classList.remove("tema-transicao");
-    }, 340);
-
     const proximoEscuro = document.documentElement.dataset.tema !== "escuro";
     if (proximoEscuro) {
       document.documentElement.dataset.tema = "escuro";
@@ -166,6 +159,16 @@ function mostrarErroCampo(id, texto) { document.getElementById(id).textContent =
     } else {
       delete document.documentElement.dataset.tema;
       try { localStorage.setItem("console_tema", "claro"); } catch (_) {}
+    }
+    btn.classList.remove("girando");
+    void btn.offsetWidth;
+    btn.classList.add("girando");
+
+    const alvo = document.getElementById("conteudo");
+    if (alvo) {
+      alvo.classList.remove("tema-onda");
+      void alvo.offsetWidth;
+      alvo.classList.add("tema-onda");
     }
     atualizarRotulo();
     window.dispatchEvent(new CustomEvent("console:tema-alterado"));
@@ -194,4 +197,29 @@ function mostrarErroCampo(id, texto) { document.getElementById(id).textContent =
     }
     atualizarEstado();
   });
+})();
+
+/* ---- transição suave entre páginas ao clicar no menu ---- */
+(function iniciarTransicaoPaginas() {
+  const conteudo = document.getElementById("conteudo");
+  if (!conteudo) return;
+  for (const link of document.querySelectorAll(".menu a[href]")) {
+    link.addEventListener("click", (ev) => {
+      if (
+        ev.defaultPrevented ||
+        ev.button !== 0 ||
+        ev.ctrlKey ||
+        ev.metaKey ||
+        ev.shiftKey ||
+        ev.altKey ||
+        link.getAttribute("aria-current") === "page"
+      ) {
+        return;
+      }
+      ev.preventDefault();
+      conteudo.classList.add("saindo");
+      const destino = link.href;
+      setTimeout(() => { window.location.href = destino; }, 120);
+    });
+  }
 })();
