@@ -6,30 +6,80 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block titulo %}Console{% endblock %} · Console N2</title>
   <link rel="stylesheet" href="{% static 'painel/console.css' %}">
-  <script>(function(){try{if(localStorage.getItem("console_tema")==="escuro")document.documentElement.dataset.tema="escuro";}catch(_){}})();</script>
+  <script>(function(){try{var d=document.documentElement.dataset;if(localStorage.getItem("console_tema")==="escuro")d.tema="escuro";if(localStorage.getItem("console_menu")==="recolhido")d.menu="recolhido";}catch(_){}})();</script>
 </head>
 <body>
 <a class="pular" href="#conteudo">Ir para o conteúdo</a>
 <div class="app">
   <nav class="menu" aria-label="Menu principal">
-    <div class="marca"><strong>IFCE</strong> · Console N2</div>
-    <a href="{% url 'visao-geral' %}" {% if pagina == 'visao-geral' %}aria-current="page"{% endif %}>Visão
-      geral</a>
-    <a href="{% url 'servicos' %}" {% if pagina == 'servicos' %}aria-current="page"{% endif %}>Serviços</a>
-    <a href="{% url 'arquivos' %}" {% if pagina == 'arquivos' %}aria-current="page"{% endif %}>Arquivos</a>
-    <a href="{% url 'email' %}" {% if pagina == 'email' %}aria-current="page"{% endif %}>E-mail</a>
-    <a href="{% url 'ssh' %}" {% if pagina == 'ssh' %}aria-current="page"{% endif %}>Acesso SSH</a>
-    <a href="{% url 'dns' %}" {% if pagina == 'dns' %}aria-current="page"{% endif %}>DNS</a>
-    <a href="{% url 'dhcp' %}" {% if pagina == 'dhcp' %}aria-current="page"{% endif %}>DHCP</a>
-    <a href="{% url 'logs' %}" {% if pagina == 'logs' %}aria-current="page"{% endif %}>Logs técnicos</a>
+    <div class="menu-topo">
+      <div class="marca"><span class="menu-rotulo"><strong>IFCE</strong> · Console N2</span></div>
+      <button type="button" id="btn-menu" class="btn-menu" aria-label="Recolher ou expandir menu" aria-expanded="true" title="Recolher menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+    </div>
+
+    <span class="menu-grupo">Monitoramento</span>
+    <a href="{% url 'visao-geral' %}" title="Visão geral" {% if pagina == 'visao-geral' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
+      <span class="menu-rotulo">Visão geral</span>
+    </a>
+    <a href="{% url 'fluxos' %}" title="Fluxos (NetFlow)" {% if pagina == 'fluxos' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+      <span class="menu-rotulo">Fluxos (NetFlow)</span>
+    </a>
+    <a href="{% url 'logs' %}" title="Logs técnicos" {% if pagina == 'logs' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
+      <span class="menu-rotulo">Logs técnicos</span>
+    </a>
+
+    <span class="menu-grupo">Serviços</span>
+    <a href="{% url 'servicos' %}" title="Serviços" {% if pagina == 'servicos' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="1"></rect><rect x="2" y="14" width="20" height="7" rx="1"></rect><line x1="6" y1="6.5" x2="6.01" y2="6.5"></line><line x1="6" y1="17.5" x2="6.01" y2="17.5"></line></svg>
+      <span class="menu-rotulo">Serviços</span>
+    </a>
+    <a href="{% url 'arquivos' %}" title="Arquivos" {% if pagina == 'arquivos' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+      <span class="menu-rotulo">Arquivos</span>
+    </a>
+    <a href="{% url 'email' %}" title="E-mail" {% if pagina == 'email' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+      <span class="menu-rotulo">E-mail</span>
+    </a>
+    <a href="{% url 'ssh' %}" title="Acesso SSH" {% if pagina == 'ssh' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+      <span class="menu-rotulo">Acesso SSH</span>
+    </a>
+
+    <span class="menu-grupo">Infraestrutura</span>
+    <a href="{% url 'dns' %}" title="DNS" {% if pagina == 'dns' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+      <span class="menu-rotulo">DNS</span>
+    </a>
+    <a href="{% url 'dhcp' %}" title="DHCP" {% if pagina == 'dhcp' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="6" rx="1"></rect><rect x="2" y="16" width="6" height="6" rx="1"></rect><rect x="16" y="16" width="6" height="6" rx="1"></rect><path d="M12 8v4M5 16v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"></path></svg>
+      <span class="menu-rotulo">DHCP</span>
+    </a>
+    <a href="{% url 'vdi' %}" title="Laboratórios VDI" {% if pagina == 'vdi' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+      <span class="menu-rotulo">Laboratórios VDI</span>
+    </a>
+
     {% if papel == 'administrador' or papel == 'operador' %}
-    <a href="{% url 'auditoria' %}" {% if pagina == 'auditoria' %}aria-current="page"{% endif %}>Auditoria</a>
-    {% endif %}
+    <span class="menu-grupo">Governança</span>
+    <a href="{% url 'auditoria' %}" title="Auditoria" {% if pagina == 'auditoria' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+      <span class="menu-rotulo">Auditoria</span>
+    </a>
     {% if papel == 'administrador' %}
-    <a href="{% url 'usuarios' %}" {% if pagina == 'usuarios' %}aria-current="page"{% endif %}>Usuários</a>
+    <a href="{% url 'usuarios' %}" title="Usuários" {% if pagina == 'usuarios' %}aria-current="page"{% endif %}>
+      <svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+      <span class="menu-rotulo">Usuários</span>
+    </a>
     {% endif %}
-    <a href="{% url 'fluxos' %}" {% if pagina == 'fluxos' %}aria-current="page"{% endif %}>Fluxos (NetFlow)</a>
-    <a href="{% url 'vdi' %}" {% if pagina == 'vdi' %}aria-current="page"{% endif %}>Laboratórios VDI</a>
+    {% endif %}
   </nav>
   <header class="topo">
     <div><h1 class="titulo-app">Console integrado de serviços</h1><span class="etiqueta">N2 · Parte Final</span>

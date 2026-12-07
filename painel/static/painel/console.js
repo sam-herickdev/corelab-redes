@@ -144,6 +144,7 @@ function mostrarErroCampo(id, texto) { document.getElementById(id).textContent =
 (function iniciarTema() {
   const btn = document.getElementById("btn-tema");
   if (!btn) return;
+  let timerTransicao = null;
   const atualizarRotulo = () => {
     const escuro = document.documentElement.dataset.tema === "escuro";
     btn.setAttribute("aria-pressed", escuro ? "true" : "false");
@@ -152,6 +153,12 @@ function mostrarErroCampo(id, texto) { document.getElementById(id).textContent =
   };
   atualizarRotulo();
   btn.addEventListener("click", () => {
+    document.documentElement.classList.add("tema-transicao");
+    if (timerTransicao) clearTimeout(timerTransicao);
+    timerTransicao = setTimeout(() => {
+      document.documentElement.classList.remove("tema-transicao");
+    }, 340);
+
     const proximoEscuro = document.documentElement.dataset.tema !== "escuro";
     if (proximoEscuro) {
       document.documentElement.dataset.tema = "escuro";
@@ -162,5 +169,29 @@ function mostrarErroCampo(id, texto) { document.getElementById(id).textContent =
     }
     atualizarRotulo();
     window.dispatchEvent(new CustomEvent("console:tema-alterado"));
+  });
+})();
+
+/* ---- menu lateral retrátil ---- */
+(function iniciarMenu() {
+  const btn = document.getElementById("btn-menu");
+  if (!btn) return;
+  const atualizarEstado = () => {
+    const recolhido = document.documentElement.dataset.menu === "recolhido";
+    btn.setAttribute("aria-expanded", recolhido ? "false" : "true");
+    btn.title = recolhido ? "Expandir menu" : "Recolher menu";
+    btn.setAttribute("aria-label", btn.title);
+  };
+  atualizarEstado();
+  btn.addEventListener("click", () => {
+    const proximoRecolhido = document.documentElement.dataset.menu !== "recolhido";
+    if (proximoRecolhido) {
+      document.documentElement.dataset.menu = "recolhido";
+      try { localStorage.setItem("console_menu", "recolhido"); } catch (_) {}
+    } else {
+      delete document.documentElement.dataset.menu;
+      try { localStorage.setItem("console_menu", "expandido"); } catch (_) {}
+    }
+    atualizarEstado();
   });
 })();
