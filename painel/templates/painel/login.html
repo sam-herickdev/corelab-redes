@@ -5,11 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Entrar · Console N2</title>
   <link rel="stylesheet" href="{% static 'painel/console.css' %}">
+  <script>(function(){try{if(localStorage.getItem("console_tema")==="escuro")document.documentElement.dataset.tema="escuro";}catch(_){}})();</script>
 </head>
 <body>
 <main class="login card">
-  <h1>Console integrado de serviços</h1>
-  <p class="mudo">Redes de Computadores II · N2 · Parte 1</p>
+  <div class="login-topo">
+    <div>
+      <h1>Console integrado de serviços</h1>
+      <p class="mudo">Redes de Computadores II · N2 · Parte Final</p>
+    </div>
+    <button type="button" id="btn-tema" class="btn sec pequeno btn-tema" aria-label="Alternar tema claro/escuro" title="Alternar tema">
+      <svg class="ico-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+      </svg>
+      <svg class="ico-lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+      </svg>
+    </button>
+  </div>
   {% if request.GET.expirada %}<div class="alerta aviso" role="alert">Sua sessão expirou. Faça login
     novamente.</div>{% endif %}
   {% if request.GET.saiu %}<div class="alerta ok" role="status">Você saiu do console.</div>{% endif %}
@@ -26,5 +40,29 @@
     <p><button class="btn" type="submit">Entrar</button></p>
   </form>
 </main>
+<script>
+(function(){
+  var btn = document.getElementById("btn-tema");
+  if (!btn) return;
+  function atualizar() {
+    var escuro = document.documentElement.dataset.tema === "escuro";
+    btn.setAttribute("aria-pressed", escuro ? "true" : "false");
+    btn.title = escuro ? "Mudar para tema claro" : "Mudar para tema escuro";
+    btn.setAttribute("aria-label", btn.title);
+  }
+  atualizar();
+  btn.addEventListener("click", function() {
+    var escuro = document.documentElement.dataset.tema !== "escuro";
+    if (escuro) {
+      document.documentElement.dataset.tema = "escuro";
+      try { localStorage.setItem("console_tema", "escuro"); } catch (_) {}
+    } else {
+      delete document.documentElement.dataset.tema;
+      try { localStorage.setItem("console_tema", "claro"); } catch (_) {}
+    }
+    atualizar();
+  });
+})();
+</script>
 </body>
 </html>

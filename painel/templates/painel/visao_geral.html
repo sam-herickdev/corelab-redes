@@ -49,22 +49,89 @@
 let gCpu = null, gHttp = null, aba = "todos", ultimo = null, recebidoEm = 0;
 const intervaloMs = 5000;
 
+function coresGrafico() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (nome) => cs.getPropertyValue(nome).trim();
+  return {
+    c1: v("--grafico-1"),
+    c1Area: v("--grafico-1-area"),
+    c2: v("--grafico-2"),
+    c3: v("--grafico-3"),
+    grade: v("--grafico-grade"),
+    mudo: v("--mudo"),
+    texto: v("--texto"),
+  };
+}
+
 function criarGraficos() {
   if (typeof Chart === "undefined") {
     notificar("erro", "Chart.js local não encontrado (painel/static/painel/vendor/chart.umd.js).");
     return;
   }
-  const base = {animation: false, responsive: true, maintainAspectRatio: false,
-                interaction: {mode: "index", intersect: false}, plugins: {legend: {position: "bottom"}}};
-  gCpu = new Chart(document.getElementById("g-cpu"), {type: "line", data: {labels: [], datasets: [
-    {label: "CPU (%)", data: [], borderColor: "#175cd3", backgroundColor: "#175cd31a",
-     pointRadius: 0, tension: .25, fill: true},
-    {label: "Memória (%)", data: [], borderColor: "#17692f", pointRadius: 0, tension: .25}]},
-    options: {...base, scales: {y: {min: 0, max: 100, title: {display: true, text: "%"}}}}});
-  gHttp = new Chart(document.getElementById("g-http"), {type: "line", data: {labels: [], datasets: [
-    {label: "Duração HTTP (ms)", data: [], borderColor: "#8a5a00", pointRadius: 2, tension: .2}]},
-    options: {...base, scales: {y: {beginAtZero: true, title: {display: true, text: "ms"}}}}});
+  const cor = coresGrafico();
+  const base = {
+    animation: false,
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: {mode: "index", intersect: false},
+    plugins: {legend: {position: "bottom", labels: {color: cor.texto}}}
+  };
+  gCpu = new Chart(document.getElementById("g-cpu"), {
+    type: "line",
+    data: {
+      labels: [],
+      datasets: [
+        {label: "CPU (%)", data: [], borderColor: cor.c1, backgroundColor: cor.c1Area,
+         pointRadius: 0, tension: .25, fill: true},
+        {label: "Memória (%)", data: [], borderColor: cor.c2, pointRadius: 0, tension: .25}
+      ]
+    },
+    options: {
+      ...base,
+      scales: {
+        x: {ticks: {color: cor.mudo}, grid: {color: cor.grade}},
+        y: {min: 0, max: 100, ticks: {color: cor.mudo}, grid: {color: cor.grade},
+            title: {display: true, text: "%", color: cor.mudo}}
+      }
+    }
+  });
+  gHttp = new Chart(document.getElementById("g-http"), {
+    type: "line",
+    data: {
+      labels: [],
+      datasets: [
+        {label: "Duração HTTP (ms)", data: [], borderColor: cor.c3, pointRadius: 2, tension: .2}
+      ]
+    },
+    options: {
+      ...base,
+      scales: {
+        x: {ticks: {color: cor.mudo}, grid: {color: cor.grade}},
+        y: {beginAtZero: true, ticks: {color: cor.mudo}, grid: {color: cor.grade},
+            title: {display: true, text: "ms", color: cor.mudo}}
+      }
+    }
+  });
 }
+
+function aplicarTemaGraficos() {
+  if (!gCpu || !gHttp) return;
+  const cor = coresGrafico();
+  gCpu.data.datasets[0].borderColor = cor.c1;
+  gCpu.data.datasets[0].backgroundColor = cor.c1Area;
+  gCpu.data.datasets[1].borderColor = cor.c2;
+  gHttp.data.datasets[0].borderColor = cor.c3;
+  for (const g of [gCpu, gHttp]) {
+    g.options.plugins.legend.labels.color = cor.texto;
+    g.options.scales.x.ticks.color = cor.mudo;
+    g.options.scales.x.grid.color = cor.grade;
+    g.options.scales.y.ticks.color = cor.mudo;
+    g.options.scales.y.grid.color = cor.grade;
+    g.options.scales.y.title.color = cor.mudo;
+    g.update("none");
+  }
+}
+window.addEventListener("console:tema-alterado", aplicarTemaGraficos);
 
 function desenharStatus() {
   const el = document.getElementById("status");

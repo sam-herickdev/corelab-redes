@@ -139,3 +139,28 @@ function sondar(fn, ms) {
   ciclo(true);
 }
 function mostrarErroCampo(id, texto) { document.getElementById(id).textContent = texto || ""; }
+
+/* ---- alternância de tema claro/escuro ---- */
+(function iniciarTema() {
+  const btn = document.getElementById("btn-tema");
+  if (!btn) return;
+  const atualizarRotulo = () => {
+    const escuro = document.documentElement.dataset.tema === "escuro";
+    btn.setAttribute("aria-pressed", escuro ? "true" : "false");
+    btn.title = escuro ? "Mudar para tema claro" : "Mudar para tema escuro";
+    btn.setAttribute("aria-label", btn.title);
+  };
+  atualizarRotulo();
+  btn.addEventListener("click", () => {
+    const proximoEscuro = document.documentElement.dataset.tema !== "escuro";
+    if (proximoEscuro) {
+      document.documentElement.dataset.tema = "escuro";
+      try { localStorage.setItem("console_tema", "escuro"); } catch (_) {}
+    } else {
+      delete document.documentElement.dataset.tema;
+      try { localStorage.setItem("console_tema", "claro"); } catch (_) {}
+    }
+    atualizarRotulo();
+    window.dispatchEvent(new CustomEvent("console:tema-alterado"));
+  });
+})();

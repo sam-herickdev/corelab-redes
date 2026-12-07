@@ -4,28 +4,28 @@
   --fonte-ui: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   --fonte-mono: "Cascadia Code", "Consolas", ui-monospace, SFMono-Regular, monospace;
 
-  --primaria: #0f4c5c;
-  --primaria-hover: #0a3642;
-  --primaria-suave: #e6f1f4;
+  --primaria: #ea580c;
+  --primaria-hover: #c2410c;
+  --primaria-suave: #fff1e6;
   --primaria-texto: #ffffff;
 
-  --fundo: #f3f6fa;
+  --fundo: #f6f5f2;
   --cartao: #ffffff;
-  --superficie-alt: #f8fafc;
-  --superficie-hover: #edf3f8;
+  --superficie-alt: #f0eee9;
+  --superficie-hover: #ece8e1;
 
-  --menu-fundo: #102430;
-  --menu-hover: #193748;
-  --menu-texto: #e2e8f0;
-  --menu-ativo-fundo: #ffffff;
-  --menu-ativo-texto: #0f4c5c;
+  --menu-fundo: #1c1917;
+  --menu-hover: #292524;
+  --menu-texto: #e7e5e4;
+  --menu-ativo-fundo: #ea580c;
+  --menu-ativo-texto: #ffffff;
   --menu-badge-fundo: rgba(255, 255, 255, 0.16);
 
-  --texto: #0f172a;
-  --mudo: #475569;
-  --borda: #d8e1eb;
-  --borda-campo: #b6c4d4;
-  --foco: #0284c7;
+  --texto: #1c1917;
+  --mudo: #57534e;
+  --borda: #e2dfd9;
+  --borda-campo: #c8c3ba;
+  --foco: #ea580c;
 
   --ok: #15803d;
   --ok-fundo: #dcfce7;
@@ -35,16 +35,74 @@
   --aviso-fundo: #fef3c7;
   --info: #0369a1;
   --info-fundo: #e0f2fe;
-  --neutro: #475569;
-  --neutro-fundo: #e2e8f0;
+  --neutro: #57534e;
+  --neutro-fundo: #e7e5e4;
 
-  --log-fundo: #0f172a;
-  --log-texto: #e2e8f0;
+  --grafico-1: #ea580c;
+  --grafico-1-area: rgba(234, 88, 12, 0.14);
+  --grafico-2: #0d9488;
+  --grafico-3: #d97706;
+  --grafico-grade: rgba(28, 25, 23, 0.10);
 
-  --sombra-card: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --sombra-toast: 0 6px 18px rgba(15, 23, 42, 0.16);
-  --sombra-dialog: 0 14px 40px rgba(15, 23, 42, 0.28);
-  --backdrop: rgba(15, 23, 42, 0.48);
+  --log-fundo: #141210;
+  --log-texto: #e7e5e4;
+
+  --sombra-card: 0 1px 2px rgba(28, 25, 23, 0.06);
+  --sombra-toast: 0 6px 18px rgba(28, 25, 23, 0.16);
+  --sombra-dialog: 0 14px 40px rgba(28, 25, 23, 0.28);
+  --backdrop: rgba(17, 16, 15, 0.55);
+}
+
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+
+  --primaria: #f97316;
+  --primaria-hover: #ea580c;
+  --primaria-suave: rgba(249, 115, 22, 0.16);
+  --primaria-texto: #ffffff;
+
+  --fundo: #11100f;
+  --cartao: #1c1917;
+  --superficie-alt: #26221f;
+  --superficie-hover: #2e2925;
+
+  --menu-fundo: #0c0b0a;
+  --menu-hover: #1f1c19;
+  --menu-texto: #d6d3d1;
+  --menu-ativo-fundo: #ea580c;
+  --menu-ativo-texto: #ffffff;
+  --menu-badge-fundo: rgba(255, 255, 255, 0.12);
+
+  --texto: #f5f5f4;
+  --mudo: #a8a29e;
+  --borda: #332e2a;
+  --borda-campo: #47403b;
+  --foco: #fb923c;
+
+  --ok: #4ade80;
+  --ok-fundo: rgba(34, 197, 94, 0.16);
+  --erro: #f87171;
+  --erro-fundo: rgba(239, 68, 68, 0.18);
+  --aviso: #fbbf24;
+  --aviso-fundo: rgba(245, 158, 11, 0.18);
+  --info: #38bdf8;
+  --info-fundo: rgba(56, 189, 248, 0.16);
+  --neutro: #a8a29e;
+  --neutro-fundo: rgba(168, 162, 158, 0.16);
+
+  --grafico-1: #fb923c;
+  --grafico-1-area: rgba(251, 146, 60, 0.18);
+  --grafico-2: #2dd4bf;
+  --grafico-3: #fbbf24;
+  --grafico-grade: rgba(245, 245, 244, 0.10);
+
+  --log-fundo: #0c0b0a;
+  --log-texto: #e7e5e4;
+
+  --sombra-card: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --sombra-toast: 0 8px 22px rgba(0, 0, 0, 0.45);
+  --sombra-dialog: 0 16px 44px rgba(0, 0, 0, 0.65);
+  --backdrop: rgba(0, 0, 0, 0.72);
 }
 
 * { box-sizing: border-box; }
@@ -287,6 +345,29 @@ textarea { min-height: 150px; resize: vertical; }
 .btn.perigo { background: var(--erro); border-color: var(--erro); color: var(--primaria-texto); }
 .btn.pequeno { padding: 4px 10px; font-size: .86rem; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.btn-tema {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  color: var(--texto);
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+
+.btn-tema svg { width: 18px; height: 18px; display: block; }
+.btn-tema .ico-sol { display: none; }
+:root[data-tema="escuro"] .btn-tema .ico-sol { display: block; }
+:root[data-tema="escuro"] .btn-tema .ico-lua { display: none; }
+
+.login-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
 
 .linha { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
 .linha > * { flex: 1 1 160px; }
