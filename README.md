@@ -185,4 +185,10 @@ sudo systemctl enable --now console-nfcapd console-softflowd
 
 - [Infraestrutura, Topologia e Migração DHCP/DNS](docs/infraestrutura.md)
 - [Arquitetura, Segurança, Modelo de Dados, Permissões e API](docs/arquitetura_e_api.md)
-- *Documentos adicionais (ADRs, requisitos, casos de uso, experimento NetFlow e manual operacional) serão versionados em `docs/` na sequência.*
+- [Serviço Exclusivo (Opção 25) — Registro e Experimento NetFlow](docs/experimento_netflow.md)
+- [Manual Operacional e Matriz de Rastreabilidade](docs/manual_e_rastreabilidade.md)
+- **Registros de Decisão Arquitetural (`docs/adr/`):**
+  - [ADR-001 — Micro-Agente Local Privilegiado e HTTPS Independente](docs/adr/ADR-001-agente-local-e-https-independente.md)
+  - [ADR-002 — DNS Interno com BIND 9 e DHCPv4 com Kea](docs/adr/ADR-002-dns-bind9-e-dhcp-kea.md)
+  - [ADR-003 — Laboratório Virtual (VDI) com Agente Windows via Host-Only](docs/adr/ADR-003-vdi-host-only-e-agente-windows.md)
+  - [ADR-004 — Serviço Exclusivo: Coletor de Fluxos NetFlow (Opção 25)](docs/adr/ADR-004-servico-exclusivo-netflow.md)
