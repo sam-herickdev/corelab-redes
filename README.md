@@ -183,6 +183,7 @@ sudo systemctl enable --now console-nfcapd console-softflowd
 
 ## 4. Índice da Documentação (`docs/`)
 
+- **[Relatório Técnico Final Completo em PDF (com evidências e testes)](docs/Relatorio_Final_CoreLab_N2.pdf)**
 - [Infraestrutura, Topologia e Migração DHCP/DNS](docs/infraestrutura.md)
 - [Arquitetura, Segurança, Modelo de Dados, Permissões e API](docs/arquitetura_e_api.md)
 - [Serviço Exclusivo (Opção 25) — Registro e Experimento NetFlow](docs/experimento_netflow.md)

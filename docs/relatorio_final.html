@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <title>Relatório Técnico Final — CoreLab (N1, N2 Parte 1 e N2 Parte Final)</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 18mm 18mm 20mm 18mm;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #1a1a1a;
+      font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+      font-size: 10.2pt;
+      line-height: 1.5;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* Capa institucional */
+    .capa {
+      page-break-after: always;
+      break-after: page;
+      min-height: 252mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: center;
+      padding: 12mm 6mm 6mm;
+    }
+    .capa-topo {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .capa-inst {
+      font-size: 11pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #1a1a1a;
+    }
+    .capa-subinst {
+      font-size: 10pt;
+      color: #334155;
+      line-height: 1.45;
+    }
+    .capa-meio {
+      margin: 24mm 0;
+      padding: 14mm 8mm;
+      border-top: 1.5px solid #334155;
+      border-bottom: 1.5px solid #334155;
+    }
+    .capa-titulo {
+      font-size: 18pt;
+      font-weight: 700;
+      line-height: 1.3;
+      color: #0f172a;
+      margin: 0 0 10px;
+    }
+    .capa-subtitulo {
+      font-size: 11pt;
+      color: #475569;
+      margin: 0;
+    }
+    .capa-meta {
+      width: 100%;
+      max-width: 150mm;
+      margin: 0 auto 14mm;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 9.8pt;
+    }
+    .capa-meta th, .capa-meta td {
+      padding: 6px 10px;
+      border: 1px solid #cbd5e1;
+    }
+    .capa-meta th {
+      width: 32%;
+      background: #f1f3f5;
+      font-weight: 600;
+      color: #1e293b;
+    }
+    .capa-rodape {
+      font-size: 10pt;
+      color: #334155;
+      font-weight: 600;
+    }
+
+    /* Tipografia e seções */
+    h1 {
+      font-size: 14pt;
+      color: #0f172a;
+      border-bottom: 1.5px solid #334155;
+      padding-bottom: 4px;
+      margin: 20px 0 10px;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    h2 {
+      font-size: 11.4pt;
+      color: #1e293b;
+      margin: 14px 0 6px;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 10.4pt;
+      color: #334155;
+      margin: 10px 0 4px;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    p {
+      margin: 0 0 8px;
+      text-align: justify;
+    }
+    ul, ol {
+      margin: 4px 0 10px;
+      padding-left: 20px;
+    }
+    li {
+      margin-bottom: 4px;
+      text-align: justify;
+    }
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 9pt;
+      background: #f1f3f5;
+      padding: 1px 4px;
+      border-radius: 2px;
+      color: #0f172a;
+    }
+    pre {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 8.6pt;
+      line-height: 1.4;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 3px solid #475569;
+      padding: 8px 10px;
+      margin: 8px 0 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    /* Tabelas sóbrias */
+    table.dados {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 9.1pt;
+      break-inside: auto;
+    }
+    table.dados thead { display: table-header-group; }
+    table.dados tr { break-inside: avoid; page-break-inside: avoid; }
+    table.dados th, table.dados td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.dados th {
+      background: #f1f3f5;
+      color: #0f172a;
+      font-weight: 600;
+    }
+    .num { text-align: right !important; white-space: nowrap; }
+
+    /* Quadros de nota técnica */
+    .nota {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 3px solid #334155;
+      padding: 8px 11px;
+      margin: 10px 0 12px;
+      font-size: 9.5pt;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    /* Figuras */
+    figure {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      margin: 14px 0;
+      text-align: center;
+    }
+    figure img {
+      max-width: 100%;
+      max-height: 115mm;
+      object-fit: contain;
+      border: 1px solid #cbd5e1;
+      border-radius: 3px;
+      display: block;
+      margin: 0 auto;
+    }
+    figcaption {
+      margin-top: 6px;
+      font-size: 8.8pt;
+      color: #475569;
+      text-align: center;
+    }
+
+    .quebra {
+      page-break-before: always;
+      break-before: page;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===================== CAPA ===================== -->
+  <section class="capa">
+    <div class="capa-topo">
+      <svg viewBox="0 0 36 48" width="42" height="56" aria-label="Logo Instituto Federal">
+        <circle cx="6" cy="6" r="5" fill="#dc2626"></circle>
+        <rect x="13" y="1" width="10" height="10" rx="2" fill="#16a34a"></rect>
+        <rect x="25" y="1" width="10" height="10" rx="2" fill="#16a34a"></rect>
+        <rect x="1" y="13" width="10" height="10" rx="2" fill="#16a34a"></rect>
+        <rect x="13" y="13" width="10" height="10" rx="2" fill="#16a34a"></rect>
+        <rect x="1" y="25" width="10" height="10" rx="2" fill="#16a34a"></rect>
+        <rect x="13" y="25" width="10" height="10" rx="2" fill="#16a34a"></rect>
+        <rect x="25" y="25" width="10" height="10" rx="2" fill="#16a34a"></rect>
+        <rect x="1" y="37" width="10" height="10" rx="2" fill="#16a34a"></rect>
+        <rect x="13" y="37" width="10" height="10" rx="2" fill="#16a34a"></rect>
+      </svg>
+      <div class="capa-inst">Instituto Federal de Educação, Ciência e Tecnologia do Ceará — Campus Acopiara</div>
+      <div class="capa-subinst">
+        Bacharelado em Engenharia de Software · 4º Semestre<br>
+        Disciplina: Redes de Computadores II · Prof. Matias
+      </div>
+    </div>
+
+    <div class="capa-meio">
+      <div class="capa-titulo">Relatório Técnico Final — Evolução da Infraestrutura de Redes e Console Integrado CoreLab</div>
+      <p class="capa-subtitulo">Consolidação das Etapas N1, N2 Parte 1 e N2 Parte Final (Serviços Base, Segurança, Auditoria, DNS, DHCP, NetFlow e Laboratório Virtual VDI)</p>
+    </div>
+
+    <table class="capa-meta">
+      <tbody>
+        <tr><th>Autor</th><td>Samuel Herick Rocha Batista Alves</td></tr>
+        <tr><th>Sistema Desenvolvido</th><td>CoreLab — Console Integrado de Serviços de Rede</td></tr>
+        <tr><th>Repositório Remoto</th><td><code>https://github.com/sam-herickdev/corelab-redes</code></td></tr>
+        <tr><th>Tag de Avaliação</th><td><code>entrega-final-n2</code> (branch <code>main</code>)</td></tr>
+        <tr><th>Ambiente Experimental</th><td>Host Windows 11 (VirtualBox) · Servidor Debian 13.6 · Cliente Ubuntu Desktop</td></tr>
+      </tbody>
+    </table>
+
+    <div class="capa-rodape">
+      Acopiara — CE<br>
+      Dezembro de 2026
+    </div>
+  </section>
+
+  <!-- ===================== SEÇÃO 1 ===================== -->
+  <h1>1. Introdução e Evolução do Projeto</h1>
+  <p>
+    Este relatório consolida o desenvolvimento completo do projeto acadêmico de <strong>Redes de Computadores II</strong>,
+    executado de forma incremental ao longo do semestre. Em vez de descartar entregas anteriores, cada etapa preservou e
+    ampliou a infraestrutura validada, evoluindo de um servidor Linux administrado manualmente (<strong>N1</strong>) para
+    um console web centralizado (<strong>N2 Parte 1</strong>) e, por fim, para a plataforma integrada <strong>CoreLab</strong>
+    (<strong>N2 Parte Final</strong>), com endurecimento de segurança, auditoria persistente, fila de tarefas, DNS interno,
+    DHCPv4, coletor de fluxos NetFlow (Opção 25) e provisionamento sob demanda de laboratórios virtuais (VDI).
+  </p>
+
+  <h2>1.1 Progressão das Etapas</h2>
+  <ul>
+    <li><strong>Etapa N1 (Infraestrutura Base):</strong> rede interna isolada <code>lab</code> (<code>192.168.100.0/24</code>), servidor multihomed Debian 13.6 e cliente Ubuntu Desktop com cinco serviços reais integrados (Apache, vsftpd, Postfix, Dovecot e OpenSSH) e persistência após reinicialização.</li>
+    <li><strong>Etapa N2 · Parte 1 (Console Web Inicial):</strong> desenvolvimento do console web em Django 5.2.18 + Gunicorn + Chart.js local (sem CDN), coordenando pelo navegador as operações dos cinco serviços base, com controle de perfis (<code>administrador</code>, <code>operador</code> e <code>leitor</code>), coleta periódica de métricas reais e logs técnicos.</li>
+    <li><strong>Etapa N2 · Parte Final (CoreLab):</strong> endurecimento com HTTPS/TLS, expiração absoluta e por inatividade real, rate limiting no login, auditoria persistente imutável pela UI, executor persistente no SQLite, gestão de usuários, micro-agente local independente de SSH/Apache e os quatro incrementos obrigatórios (BIND 9, Kea DHCPv4, NetFlow Opção 25 e Laboratório Virtual VDI).</li>
+  </ul>
+
+  <h2>1.2 Inventário Real do Ambiente Experimental</h2>
+  <table class="dados">
+    <thead>
+      <tr>
+        <th>Componente</th>
+        <th>Sistema / Especificação</th>
+        <th>Interfaces e Endereçamento</th>
+        <th>Papel no Laboratório</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Host Físico</strong></td>
+        <td>Windows 11 · Intel Core i5-13420H (8C/12T) · 16 GB DDR5 · SSD NVMe 512 GB + SSD SATA externo 1 TB</td>
+        <td>Host-Only: <code>192.168.56.1/24</code> (porta <code>8780/TCP</code>)</td>
+        <td>Executa VirtualBox, armazena VMs/clones no SSD externo e roda o agente VDI nativo (<code>vdi_agente.ps1</code>).</td>
+      </tr>
+      <tr>
+        <td><strong>Servidor Principal</strong></td>
+        <td>Debian 13.6 (multihomed)</td>
+        <td><code>enp0s3</code> NAT: <code>10.0.2.15/24</code><br><code>enp0s8</code> <code>lab</code>: <code>192.168.100.10/24</code><br><code>enp0s9</code> Host-Only: <code>192.168.56.10/24</code></td>
+        <td>Hospeda todos os serviços de rede, o CoreLab (HTTPS <code>:8000</code>) e o micro-agente local (<code>127.0.0.1:8765</code>).</td>
+      </tr>
+      <tr>
+        <td><strong>Estação Cliente</strong></td>
+        <td>Ubuntu Desktop</td>
+        <td><code>enp0s3</code> <code>lab</code>: <code>192.168.100.20/24</code><br>(MAC <code>08:00:27:07:1a:ec</code> via reserva DHCP)</td>
+        <td>Navegador de operação do CoreLab e cliente real de testes (HTTP, FTP, SMTP/IMAP, SSH, DNS, DHCP, NetFlow e RDP).</td>
+      </tr>
+      <tr>
+        <td><strong>Imagem Base VDI</strong></td>
+        <td><code>BASE-LINUX-v1</code> (VirtualBox)</td>
+        <td>Rede interna <code>lab</code> (desligada / <code>poweroff</code>)</td>
+        <td>Modelo protegido clonado sob demanda com prefixo <code>VDI-LAB-</code> e novo MAC automático.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ===================== SEÇÃO 2 ===================== -->
+  <h1>2. Etapa N1 — Infraestrutura Base de Servidores</h1>
+  <p>
+    A fundação do laboratório foi estruturada no VirtualBox separando o acesso externo de instalação de pacotes (interface
+    NAT <code>enp0s3</code> no Debian, com rota padrão <code>10.0.2.2</code>) da rede interna isolada <code>lab</code>
+    (<code>192.168.100.0/24</code>), na qual o Debian (<code>enp0s8</code> = <code>192.168.100.10</code>) atende o cliente
+    Ubuntu (<code>192.168.100.20</code>) sem atuar como roteador.
+  </p>
+
+  <h2>2.1 Serviços Configurados e Integrados</h2>
+  <table class="dados">
+    <thead>
+      <tr>
+        <th>Serviço</th>
+        <th>Versão / Daemon</th>
+        <th>Portas</th>
+        <th>Configuração-Chave e Isolamento</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>HTTP</strong></td>
+        <td>Apache <code>2.4.68</code></td>
+        <td><code>80/TCP</code></td>
+        <td>Site institucional em <code>/var/www/html</code> e publicação automática em <code>/arquivos/</code> via <code>arquivos-n1.conf</code> (<code>Options Indexes</code>, somente leitura para <code>www-data</code> pelo grupo <code>portal</code>).</td>
+      </tr>
+      <tr>
+        <td><strong>FTP</strong></td>
+        <td><code>vsftpd</code></td>
+        <td><code>21/TCP</code> e <code>30000–30010/TCP</code></td>
+        <td>Escuta em <code>192.168.100.10</code>, modo passivo, <code>local_root=/srv/portal</code>, chroot não gravável na raiz, upload restrito a <code>/srv/portal/arquivos</code> com bit <code>setgid</code> (<code>2750 ftpuser:portal</code>) e <code>local_umask=027</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>SMTP</strong></td>
+        <td>Postfix</td>
+        <td><code>25/TCP</code></td>
+        <td>Domínio interno <code>empresa.test</code>, <code>home_mailbox = Maildir/</code>, escuta em <code>127.0.0.1</code> e <code>192.168.100.10</code>, restrição por CIDR à rede <code>192.168.100.0/24</code> sem relay aberto.</td>
+      </tr>
+      <tr>
+        <td><strong>IMAP</strong></td>
+        <td>Dovecot <code>2.4.1-4</code></td>
+        <td><code>143/TCP</code></td>
+        <td>Configurado na sintaxe da série 2.4 (<code>mail_driver = maildir</code>, <code>mail_path = ~/Maildir</code>), persistência de mensagens recebidas e pasta <code>Sent</code> no servidor.</td>
+      </tr>
+      <tr>
+        <td><strong>SSH</strong></td>
+        <td>OpenSSH</td>
+        <td><code>22/TCP</code></td>
+        <td>Autenticação por chave <code>ed25519</code>, <code>PermitRootLogin no</code>, <code>AllowUsers administrador</code> em <code>00-n1.conf</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>2.2 Validações Executadas na N1</h2>
+  <p>
+    Foram comprovados: conectividade L2/L3 (ARP e ICMP), resposta HTTP <code>200 OK</code> a partir do Ubuntu, envio por
+    FTP passivo com publicação imediata no Apache sem cópia manual e conferência de integridade <code>sha256sum</code>
+    idêntica entre arquivo original, cópia FTP e cópia HTTP, troca de mensagens SMTP/IMAP com histórico persistente na
+    pasta Enviados no servidor, administração remota via SSH por chave e persistência integral após reinicialização das VMs.
+  </p>
+
+  <figure>
+    <img src="evidencias/01_terminal_infra.png" alt="Evidência de terminal comprovando serviços e rede no servidor Debian 13.6">
+    <figcaption>Figura 1 — Verificação da infraestrutura no terminal do Debian 13.6: interfaces de rede, sockets em escuta e serviços ativos.</figcaption>
+  </figure>
+
+  <!-- ===================== SEÇÃO 3 ===================== -->
+  <h1>3. Etapa N2 Parte 1 — Console Web Inicial e Estabilização</h1>
+  <p>
+    Na N2 Parte 1, o ambiente de servidores foi transformado em um produto de software web em <strong>Django 5.2.18</strong>
+    servido por <strong>Gunicorn</strong> (<code>--workers 1 --threads 8</code>) com arquivos estáticos via
+    <strong>WhiteNoise</strong> e gráficos locais em <strong>Chart.js 4.4.7</strong> (zero dependência de CDN na rede isolada).
+    A camada de integração (<code>painel/integracao/</code>) realiza conexões reais aos serviços da N1 via <code>ftplib</code>,
+    <code>smtplib</code>, <code>imaplib</code>, <code>paramiko</code>, <code>psutil</code> e <code>systemctl</code>/<code>journalctl</code>.
+  </p>
+
+  <h2>3.1 Estabilização e Correções Cirúrgicas Aplicadas</h2>
+  <p>
+    Antes da implementação dos incrementos finais, a base da Parte 1 foi versionada em Git limpo (sem segredos ou
+    <code>.pcap</code>) e passou por correções cirúrgicas validadas no Debian 13.6:
+  </p>
+  <ul>
+    <li><strong>Data na consulta de logs:</strong> corrigida a chamada <code>fmtHora(Date.now())</code> em <code>logs.html</code> para <code>fmtHora(Date.now() / 1000)</code>, eliminando <code>Invalid Date</code>.</li>
+    <li><strong>Privacidade de caixas de e-mail (Seção 5.2):</strong> removida a exceção que liberava todas as caixas ao <code>administrador</code> em <code>painel/permissoes.py</code>; agora todos os perfis acessam exclusivamente as contas vinculadas em <code>ContaAutorizada</code>.</li>
+    <li><strong>Diretório FTP vazio:</strong> adicionado helper <code>_listar_nomes()</code> em <code>painel/integracao/ftp.py</code> tratando retorno <code>550</code> do <code>vsftpd</code> como lista vazia.</li>
+    <li><strong>Status do Postfix no Debian 13:</strong> reordenada a detecção em <code>settings.py</code> e <code>servicos.py</code> para priorizar a primeira unidade <code>loaded</code> que esteja <code>active</code> (<code>postfix.service</code> antes de <code>postfix@-.service</code>).</li>
+    <li><strong>SSH restrito:</strong> mantida a conta técnica <code>consolesvc</code> com chave privada em <code>/etc/console/ssh/</code>, verificação obrigatória de <code>known_hosts</code> (<code>RejectPolicy</code>), <code>ForceCommand /usr/local/sbin/console-gateway</code> e <code>sudo</code> restrito exclusivamente a <code>/usr/local/sbin/console-hostname</code>.</li>
+  </ul>
+
+  <figure>
+    <img src="evidencias/02_visao_geral.png" alt="Tela Visão Geral do CoreLab com CPU, memória, disco, uptime, gráficos e tabela de serviços">
+    <figcaption>Figura 2 — Visão Geral do CoreLab exibindo métricas reais do Debian 13.6, gráficos de CPU/memória/latência HTTP e estado dos serviços monitorados.</figcaption>
+  </figure>
+
+  <!-- ===================== SEÇÃO 4 ===================== -->
+  <h1>4. Parte Final — Segurança, Persistência, Auditoria e Serviços Ampliados</h1>
+  <p>
+    Para atender às exigências de engenharia de software e segurança da entrega final, o CoreLab foi evoluído com controles
+    de sessão, proteção contra força bruta, trilha de auditoria persistente, fila transacional de tarefas e um micro-agente
+    local privilegiado desacoplado do SSH e do Apache.
+  </p>
+
+  <h2>4.1 Endurecimento de Segurança e Sessão</h2>
+  <ul>
+    <li><strong>HTTPS/TLS obrigatório no painel:</strong> Gunicorn configurado em <code>https://192.168.100.10:8000</code> com certificado autoassinado dedicado (<code>/etc/console/console.crt</code> e <code>console.key</code>), cookies <code>HttpOnly</code>, <code>Secure</code> e <code>SameSite=Lax</code>, proteção CSRF, <code>SECURE_CONTENT_TYPE_NOSNIFF=True</code> e <code>X_FRAME_OPTIONS="DENY"</code>.</li>
+    <li><strong>Expiração absoluta e por inatividade real:</strong> <code>ControleSessaoMiddleware</code> aplica teto absoluto de 4 h (<code>14400 s</code>) e inatividade de 30 min (<code>1800 s</code>). As atualizações de fundo enviam <code>X-Console-Polling: 1</code> e <strong>não</strong> renovam o relógio de inatividade; ao expirar, o backend encerra a sessão e responde <code>401</code> (API) ou redireciona para <code>/login/?expirada=1</code> sem executar ações pendentes.</li>
+    <li><strong>Rate limiting no login:</strong> <code>painel/seguranca.py</code> bloqueia por 5 minutos (HTTP <code>429</code> com mensagem genérica) após 5 falhas no par <code>(ip, usuário)</code> ou 10 falhas do mesmo IP.</li>
+  </ul>
+
+  <h2>4.2 Micro-Agente Local, Executor Persistente, Auditoria e Usuários</h2>
+  <ul>
+    <li><strong>Micro-agente local (<code>console-agente.service</code>):</strong> serviço Python puro em <code>127.0.0.1:8765</code> autenticado por <code>Authorization: Bearer</code> (comparação em tempo constante via <code>hmac.compare_digest</code>), executando todas as operações sem <code>shell=True</code>. Como não depende do SSH nem do Apache, permite parar e iniciar ambos os serviços pelo próprio painel com verificação pós-ação.</li>
+    <li><strong>Configurações validadas com backup e rollback:</strong> edição segura de <code>vsftpd</code> (<code>max_clients</code>), <code>postfix</code> (<code>message_size_limit</code> + <code>postfix check</code> + consulta de fila <code>postqueue -p</code>), <code>dovecot</code> (<code>mail_max_userip_connections</code> + <code>doveconf -n</code>) e <code>ssh</code> (<code>MaxAuthTries</code> no drop-in dedicado <code>/etc/ssh/sshd_config.d/20-console-params.conf</code> + <code>sshd -t</code> + teste real de nova conexão SSH), preservando backups em <code>/var/backups/console-configs/</code>.</li>
+    <li><strong>Executor persistente (<code>TarefaOperacional</code>):</strong> fila baseada em SQLite com estados <code>solicitada</code>, <code>em_execucao</code>, <code>concluida</code>, <code>falha</code> e <code>resultado_desconhecido</code>, idempotência, prevenção de concorrência (HTTP <code>409</code>) e reconciliação automática ao reiniciar o <code>wsgi.py</code>.</li>
+    <li><strong>Auditoria persistente (<code>RegistroAuditoria</code>) e Usuários:</strong> trilha imutável pela UI e pelo Django Admin, sanitizando recursivamente senhas, tokens, chaves e corpos de e-mail. Escopo estrito por perfil: <strong>Global</strong> para <code>administrador</code>, <strong>próprias ações</strong> para <code>operador</code> e <code>403</code> para <code>leitor</code>. Gestão de usuários exclusiva de <code>administrador</code> (<code>/usuarios/</code>) com bloqueio contra auto-desativação e auto-rebaixamento.</li>
+  </ul>
+
+  <figure>
+    <img src="evidencias/03_servicos.png" alt="Tela de Serviços com controles de ciclo de vida, fila Postfix e configurações validadas">
+    <figcaption>Figura 3 — Módulo de Serviços ampliado: ciclo de vida com confirmação explícita, formulários de configuração validada e restauração de backups.</figcaption>
+  </figure>
+
+  <figure>
+    <img src="evidencias/08-auditoria.png" alt="Tela de Auditoria Persistente exibindo trilha de eventos filtrável e paginada">
+    <figcaption>Figura 4 — Trilha de Auditoria Persistente (somente leitura pela UI), registrando usuário, perfil, recurso, ação, resultado, correlação, IP e detalhes sanitizados.</figcaption>
+  </figure>
+
+  <!-- ===================== SEÇÃO 5 ===================== -->
+  <h1>5. Incremento 1 — DNS Interno Gerenciado (BIND 9.20)</h1>
+  <p>
+    Para eliminar a dependência de entradas manuais em <code>/etc/hosts</code>, foi implantado o <strong>BIND 9.20</strong>
+    (<code>named.service</code>) no Debian 13.6 com escuta restrita a <code>127.0.0.1</code> e <code>192.168.100.10</code>,
+    <code>allow-query</code> e <code>allow-recursion</code> limitados à rede interna <code>192.168.100.0/24</code> e
+    <code>allow-transfer { none; }</code>.
+  </p>
+  <ul>
+    <li><strong>Zona Direta (<code>empresa.test</code>):</strong> arquivo <code>/etc/bind/zones/db.empresa.test</code> contendo SOA, NS (<code>ns1.empresa.test.</code>), MX (<code>10 mail.empresa.test.</code>) e registros <code>A</code> para <code>ns1</code>, <code>site</code>, <code>mail</code>, <code>console</code> (<code>192.168.100.10</code>) e <code>ubuntu</code> (<code>192.168.100.20</code>).</li>
+    <li><strong>Zona Reversa (<code>100.168.192.in-addr.arpa</code>):</strong> arquivo <code>/etc/bind/zones/db.192.168.100</code> com registros <code>PTR</code> coerentes (<code>10 → console.empresa.test.</code> e <code>20 → ubuntu.empresa.test.</code>).</li>
+    <li><strong>Operações e validação pelo CoreLab (<code>/dns/</code>):</strong> listagem, criação e remoção de registros autorizados (<code>A</code>, <code>CNAME</code>, <code>MX</code>, <code>TXT</code> na direta; <code>PTR</code> na reversa), proteção de registros críticos (<code>SOA</code>, <code>NS</code>, <code>ns1 A</code>), incremento automático de serial SOA, validação obrigatória via <code>named-checkzone</code> e <code>named-checkconf</code> antes de <code>rndc reload</code> e restauração de backups com rollback automático em erro.</li>
+    <li><strong>Comprovação no Ubuntu:</strong> consultas via <code>dig @192.168.100.10</code> (A, MX, PTR e <code>NXDOMAIN</code> para nome inexistente) e resolução pelo resolvedor do sistema (<code>getent hosts site.empresa.test</code>) após remoção das entradas em <code>/etc/hosts</code>.</li>
+  </ul>
+
+  <figure>
+    <img src="evidencias/04_dns.png" alt="Módulo DNS interno gerenciado com BIND 9 exibindo zonas, serial SOA e registros">
+    <figcaption>Figura 5 — Módulo DNS (BIND 9.20) no CoreLab: estado do serviço, abas Zona Direta/Reversa, serial SOA, gestão de registros e backups.</figcaption>
+  </figure>
+
+  <!-- ===================== SEÇÃO 6 ===================== -->
+  <h1>6. Incremento 2 — DHCPv4 Gerenciado (Kea 2.6.3) e Migração do Ubuntu</h1>
+  <p>
+    A administração de parâmetros IPv4 na rede interna passou a ser executada pelo <strong>Kea DHCPv4 2.6.3</strong>
+    (<code>kea-dhcp4-server.service</code>), configurado em <code>/etc/kea/kea-dhcp4.conf</code> escutando
+    <strong>exclusivamente na interface <code>enp0s8</code></strong> (nunca na interface NAT nem em bridge).
+  </p>
+  <ul>
+    <li><strong>Parâmetros da sub-rede <code>192.168.100.0/24</code>:</strong> pool dinâmico <code>192.168.100.100–150</code> para clientes sem reserva (como novas VMs VDI), reserva estática para o Ubuntu (MAC <code>08:00:27:07:1a:ec</code> → <code>192.168.100.20</code>), entrega de <code>domain-name-servers: 192.168.100.10</code> e <code>domain-name: empresa.test</code>, e <strong>ausência intencional da opção <code>routers</code></strong> (o Debian não roteia a rede <code>lab</code>).</li>
+    <li><strong>Validação real no Debian 13:</strong> como <code>/etc/kea/</code> pertence ao grupo <code>_kea</code> (<code>750</code>), o micro-agente executa <code>runuser -u _kea -- /usr/sbin/kea-dhcp4 -t /etc/kea/kea-dhcp4.conf</code> antes de reiniciar o serviço, preservando dono/grupo <code>root:_kea</code> e permissão <code>0640</code>, com rollback automático em falha.</li>
+    <li><strong>Gestão no CoreLab (<code>/dhcp/</code>):</strong> leitura consolidada das concessões reais em <code>/var/lib/kea/kea-leases4.csv</code> (distinguindo <em>reserva</em> vs. <em>dinâmica</em> e <em>ativa</em> vs. <em>expirada</em>), criação e remoção de reservas com validação de MAC, sub-rede, conflito e proibição de <code>.0</code>/<code>.255</code>/<code>.10</code>, além de restauração de backups.</li>
+    <li><strong>Migração controlada e reversão:</strong> no Ubuntu, realizou-se backup de <code>/etc/hosts</code> (<code>/etc/hosts.bak</code>), remoção das entradas estáticas de <code>empresa.test</code> e migração da placa interna para DHCP, confirmando obtenção de <code>192.168.100.20/24</code> e DNS <code>192.168.100.10</code>. O procedimento completo de reversão para IP estático está documentado em <code>docs/infraestrutura.md</code>.</li>
+  </ul>
+
+  <figure>
+    <img src="evidencias/05_dhcp.png" alt="Módulo DHCPv4 (Kea) exibindo parâmetros da sub-rede, concessões reais e reservas por MAC">
+    <figcaption>Figura 6 — Módulo DHCPv4 (Kea 2.6.3) no CoreLab: parâmetros da interface enp0s8, concessões reais (leases) e gestão de reservas.</figcaption>
+  </figure>
+
+  <!-- ===================== SEÇÃO 7 ===================== -->
+  <h1>7. Incremento 4 — Serviço Exclusivo: Coletor de Fluxos NetFlow (Opção 25)</h1>
+  <p>
+    Como serviço adicional exclusivo (Seção 8.4), foi selecionada e integrada a <strong>Opção 25 — Coletor de Fluxos de
+    Rede (NetFlow/IPFIX)</strong>, implementada com <code>softflowd</code> (exportador monitorando exclusivamente
+    <code>enp0s8</code>) e <code>nfcapd</code> / <code>nfdump 1.7.x</code> (coletor escutando em
+    <code>192.168.100.10:2055/UDP</code>, rotação de 60 s em <code>/var/cache/nfdump</code>). Durante a validação no
+    Debian 13.6, o parser CSV do micro-agente foi adaptado para suportar o formato nativo do <code>nfdump 1.7.x</code>
+    (<code>firstSeen,duration,proto,srcAddr,srcPort,dstAddr,dstPort,packets,bytes,flows</code>) e traduzir protocolos
+    numéricos (<code>6 → TCP</code>, <code>17 → UDP</code>, <code>1 → ICMP</code>, <code>58 → ICMPv6</code>).
+  </p>
+
+  <h2>7.1 Experimento Técnico Controlado (2026-12-08)</h2>
+  <p>
+    <strong>Hipótese avaliada:</strong> fluxos longos de transferência de arquivos concentram quase todo o volume de bytes
+    em pouquíssimos registros, enquanto rajadas de conexões curtas dominam a quantidade de registros na tabela de fluxos
+    com volume mínimo — devendo o par <code>softflowd</code> + <code>nfcapd</code> sustentar ambos os perfis com baixo
+    consumo de CPU e memória no servidor.
+  </p>
+  <p>
+    <strong>Carga aplicada (janela real de 51 s, de <code>21:49:17</code> a <code>21:50:08</code>, na rede <code>lab</code>):</strong>
+    a partir do Ubuntu (<code>192.168.100.20</code>) contra o Apache no Debian (<code>192.168.100.10</code>), foram
+    executados 3 downloads sequenciais de 10 MB (<code>teste10m.bin</code> — Cenário A) e 50 requisições HTTP curtas via
+    <code>curl</code> (Cenário B).
+  </p>
+
+  <table class="dados">
+    <thead>
+      <tr>
+        <th>Cenário / Perfil de Carga</th>
+        <th class="num">Fluxos</th>
+        <th class="num">% Fluxos</th>
+        <th class="num">Pacotes</th>
+        <th class="num">Volume</th>
+        <th class="num">% Bytes</th>
+        <th>Característica Observada</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Cenário A</strong> — 3 downloads de 10 MB (portas de retorno <code>37230</code>, <code>37218</code>, <code>37238</code>)</td>
+        <td class="num">3</td>
+        <td class="num">2,7%</td>
+        <td class="num">552</td>
+        <td class="num">31,8 MB</td>
+        <td class="num">99,6%</td>
+        <td>~55–58 KB/pacote (alto volume em poucos fluxos)</td>
+      </tr>
+      <tr>
+        <td><strong>Cenário B</strong> — 50 requisições HTTP curtas (porta destino <code>80</code>)</td>
+        <td class="num">53</td>
+        <td class="num">50,0%</td>
+        <td class="num">818 (52,1%)</td>
+        <td class="num">47,5 KB</td>
+        <td class="num">0,1%</td>
+        <td>Média de 58 bytes/pacote (muitos fluxos curtos)</td>
+      </tr>
+      <tr>
+        <td><strong>Totais consolidados na janela (51 s)</strong></td>
+        <td class="num"><strong>106</strong></td>
+        <td class="num"><strong>100%</strong></td>
+        <td class="num"><strong>1.570</strong></td>
+        <td class="num"><strong>31,8 MB</strong></td>
+        <td class="num"><strong>100%</strong></td>
+        <td>Leitura <code>nfdump</code> em <strong>0,1525 s</strong> (<strong>695,5 fluxos/s</strong>)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="nota">
+    <strong>Consumo medido no Debian 13.6 e limites observados:</strong> <code>nfcapd</code> consumiu <strong>0,0% CPU</strong>
+    e <strong>4,6 MB RAM</strong> (<code>4692 KB</code>, 0,2%); <code>softflowd</code> consumiu <strong>0,0% CPU</strong> e
+    <strong>4,9 MB RAM</strong> (<code>4952 KB</code>, 0,2%), totalizando <strong>&lt; 10 MB de RAM</strong>. A hipótese foi
+    confirmada. Como limites operacionais, destaca-se o atraso de até 60 s devido à rotação dos arquivos <code>nfcapd.*</code>
+    e a necessidade de política de retenção em <code>/var/cache/nfdump</code> em operação contínua.
+  </div>
+
+  <figure>
+    <img src="evidencias/06_netflow.png" alt="Módulo Fluxos NetFlow exibindo KPIs, Top Talkers, Top Portas e fluxos recentes">
+    <figcaption>Figura 7 — Módulo Fluxos (NetFlow — Opção 25) no CoreLab: estado de console-nfcapd e console-softflowd, KPIs, Top Talkers e alertas de limiar.</figcaption>
+  </figure>
+
+  <!-- ===================== SEÇÃO 8 ===================== -->
+  <h1>8. Incremento 3 — Laboratório Virtual sob Demanda / VDI (3 pontos)</h1>
+  <p>
+    O Incremento 3 implementa o provisionamento sob demanda de desktops virtuais voltado ao cenário do IFCE Campus Acopiara.
+    Seguindo a arquitetura de referência da Seção 8.3, as novas VMs executam diretamente no <strong>VirtualBox do host físico
+    Windows 11</strong>, sem virtualização aninhada dentro do Debian.
+  </p>
+
+  <h2>8.1 Arquitetura Host-Only, Agente Windows e Controle de Capacidade</h2>
+  <ul>
+    <li><strong>Canal dedicado Host-Only:</strong> criada a interface <code>enp0s9</code> (<code>192.168.56.10/24</code>) no Debian comunicando-se exclusivamente com o host Windows (<code>192.168.56.1:8780</code>), protegido por regra de Firewall do Windows restrita à sub-rede <code>192.168.56.0/24</code> e autenticação por Bearer token em tempo constante.</li>
+    <li><strong>Agente nativo Windows PowerShell 5.1 (<code>vdi_agente/vdi_agente.ps1</code>):</strong> utiliza <code>System.Net.HttpListener</code>, <code>Get-CimInstance</code> (métricas reais de CPU, RAM e disco do host físico) e <code>VBoxManage.exe</code> (sem exigir Python no Windows).</li>
+    <li><strong>Proteção absoluta e personalização:</strong> toda ação de ciclo de vida/exclusão exige que o nome da VM case <code>^VDI-LAB-[a-z0-9-]{3,40}$</code>, impedindo qualquer alteração em <code>BASE-LINUX-v1</code>, <code>Debian 13</code> ou <code>Linux Ubuntu</code>. Na criação, valida-se que <code>BASE-LINUX-v1</code> está desligada, executa-se <code>clonevm</code> para o SSD externo, aplica-se CPU/RAM/rede interna <code>lab</code> com <strong>novo MAC automático</strong> (<code>--macaddress1 auto</code>), gravam-se propriedades de primeiro boot e inicia-se em modo <code>headless</code> (limpando recursos parciais em caso de falha).</li>
+    <li><strong>Cotas transacionais e 7 estados oficiais:</strong> o modelo <code>InstanciaVDI</code> controla os estados <code>solicitada</code>, <code>em_criacao</code>, <code>iniciando</code>, <code>disponivel</code>, <code>desligada</code>, <code>falha</code> e <code>em_exclusao</code>. Antes de enfileirar, <code>api_vdi_criar</code> verifica em <code>transaction.atomic()</code> idempotência, cota por usuário (2), limite global (3) e teto de RAM (<code>5120 MB</code>), com perfis dimensionados para o host de 16 GB (<code>leve</code>: 1 vCPU / 1536 MB; <code>padrao</code>: 2 vCPUs / 2560 MB).</li>
+    <li><strong>Ciclo completo validado:</strong> solicitação pelo CoreLab → clonagem automática da <code>BASE-LINUX-v1</code> → estado <code>disponivel</code> → desligamento ACPI (<code>desligada</code>) → exclusão controlada com preservação da imagem base e reconciliação banco × VirtualBox.</li>
+  </ul>
+
+  <figure>
+    <img src="evidencias/07-labvdi.png" alt="Módulo Laboratórios Virtuais VDI com métricas do host físico Windows, cotas e instâncias">
+    <figcaption>Figura 8 — Módulo Laboratórios VDI no CoreLab: métricas reais do host físico Windows, cotas/RAM alocada, solicitação de instância e controle de ciclo de vida.</figcaption>
+  </figure>
+
+  <!-- ===================== SEÇÃO 9 ===================== -->
+  <h1 class="quebra">9. Consolidação dos Testes, Decisões Arquiteturais e Limites Conhecidos</h1>
+
+  <h2>9.1 Síntese das Verificações Executadas no Ambiente Real</h2>
+  <table class="dados">
+    <thead>
+      <tr>
+        <th>Área / ID</th>
+        <th>Escopo Verificado</th>
+        <th>Resultado Comprovado</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Base N1 e Parte 1</strong></td>
+        <td>Apache, vsftpd, Postfix, Dovecot 2.4, OpenSSH, hashes SHA-256, métricas e logs</td>
+        <td>Serviços ativos após reboot, publicação FTP→HTTP íntegra, correio interno + Enviados persistentes, hostname SSH reversível.</td>
+      </tr>
+      <tr>
+        <td><strong>Segurança e Sessão</strong></td>
+        <td>HTTPS porta <code>8000</code>, cookies seguros, polling <code>X-Console-Polling: 1</code>, rate limit <code>429</code>, RBAC</td>
+        <td>Sessão expira sem ser renovada por polling; <code>429</code> após 5 falhas; <code>leitor</code> bloqueado (<code>403</code>) em escrita/auditoria/usuários; admin limitado a <code>ContaAutorizada</code> no e-mail.</td>
+      </tr>
+      <tr>
+        <td><strong>Serviços Ampliados</strong></td>
+        <td>Ciclo de vida via agente local <code>127.0.0.1:8765</code> e configs com backup/rollback</td>
+        <td>Iniciar/parar/reiniciar validados (inclusive SSH/Apache independentemente); validação <code>postfix check</code>, <code>doveconf -n</code> e <code>sshd -t</code> + teste SSH.</td>
+      </tr>
+      <tr>
+        <td><strong>DNS (BIND 9.20)</strong></td>
+        <td>CRUD de registros, serial SOA, <code>named-checkzone</code>, consulta no Ubuntu</td>
+        <td>Alterações refletidas em <code>dig</code>/<code>getent</code>, resposta <code>NXDOMAIN</code> confirmada e restauração de backup validada.</td>
+      </tr>
+      <tr>
+        <td><strong>DHCP (Kea 2.6.3)</strong></td>
+        <td>Escuta exclusiva <code>enp0s8</code>, <code>runuser -u _kea -- kea-dhcp4 -t</code>, migração Ubuntu</td>
+        <td>Ubuntu obteve <code>192.168.100.20/24</code> por reserva e DNS <code>192.168.100.10</code> sem <code>/etc/hosts</code>; concessão visível no painel.</td>
+      </tr>
+      <tr>
+        <td><strong>NetFlow (Opção 25)</strong></td>
+        <td><code>softflowd</code> + <code>nfcapd</code>/<code>nfdump 1.7.x</code> + experimento controlado</td>
+        <td>106 fluxos / 31,8 MB capturados em 51 s; 99,6% bytes em 3 fluxos vs. 50,0% fluxos em 53 conexões curtas; consumo &lt; 10 MB RAM.</td>
+      </tr>
+      <tr>
+        <td><strong>VDI (3 pontos)</strong></td>
+        <td>Agente Windows <code>vdi_agente.ps1</code> via Host-Only, cotas transacionais e ciclo completo</td>
+        <td>Parser PS 5.1 (0 erros); clonagem de <code>BASE-LINUX-v1</code> com prefixo <code>VDI-LAB-</code>, desligamento ACPI e exclusão validados.</td>
+      </tr>
+      <tr>
+        <td><strong>Auditoria e Tarefas</strong></td>
+        <td>Trilha imutável pela UI, escopo Admin/Operador/Leitor e reconciliação de tarefas</td>
+        <td>Eventos sanitizados persistidos em SQLite, consulta paginada/filtrável e acompanhamento de tarefas por UUID.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>9.2 Resumo dos Registros de Decisão Arquitetural (ADRs)</h2>
+  <ul>
+    <li><strong><code>ADR-001</code> — Micro-agente local e HTTPS independente:</strong> desacopla privilégios do processo web Django e garante controle de SSH e Apache pelo próprio painel.</li>
+    <li><strong><code>ADR-002</code> — BIND 9 + Kea DHCPv4:</strong> adota serviços corporativos padrão no Debian 13 com validação prévia (<code>named-checkzone</code> e <code>runuser -u _kea -- kea-dhcp4 -t</code>) e ausência de gateway na rede interna.</li>
+    <li><strong><code>ADR-003</code> — Agente VDI PowerShell 5.1 via Host-Only:</strong> executa <code>VBoxManage.exe</code> nativamente no host Windows sem virtualização aninhada e com isolamento de rede e cotas.</li>
+    <li><strong><code>ADR-004</code> — Serviço exclusivo NetFlow (Opção 25):</strong> agrega observabilidade de tráfego com impacto mínimo (&lt; 10 MB RAM) e experimento quantitativo reproduzível.</li>
+  </ul>
+
+  <h2>9.3 Limites Conhecidos e Conclusão</h2>
+  <p>
+    De forma transparente, registram-se os limites inerentes ao ambiente de laboratório: (i) certificado TLS autoassinado
+    restrito à rede isolada <code>lab</code>; (ii) clonagem completa VDI em SSD externo com duração de 1 a 2 minutos sobre
+    <code>HttpListener</code> sequencial no PowerShell 5.1; (iii) limite físico de 16 GB de RAM no host comportando
+    demonstração completa sob perfil Leve, mas não uma turma inteira simultânea; e (iv) proteção da trilha de auditoria na
+    camada de aplicação, que não torna o arquivo SQLite inviolável contra acesso <code>root</code> direto no sistema operacional.
+  </p>
+  <p>
+    Com toda a infraestrutura preservada desde a N1, os quatro incrementos obrigatórios operacionais e documentados, o código
+    versionado sem segredos em repositório remoto Git (<code>entrega-final-n2</code>) e todas as evidências reais consolidadas,
+    o projeto <strong>CoreLab</strong> cumpre integralmente os objetivos técnicos e de engenharia de software propostos na disciplina.
+  </p>
+
+</body>
+</html>
