@@ -7,7 +7,7 @@
 ---
 
 ## Contexto
-A Seção 8.4 da `PARTEFINALLAB.pdf` exige a escolha e integração de um serviço de rede adicional exclusivo na turma, acompanhado de interface no console, configuração validada, auditoria e experimento técnico com hipótese, carga controlada, métricas, comparação e limites observados.
+A especificação técnica da Parte Final prevê a escolha e integração de um serviço de rede adicional exclusivo, acompanhado de interface no console, configuração validada, auditoria e experimento técnico com hipótese, carga controlada, métricas, comparação e limites observados.
 
 ## Decisão
 Adotar a **Opção 25 — Coletor de Fluxos de Rede (NetFlow/IPFIX)** utilizando **`softflowd`** (exportador escutando exclusivamente na interface interna `enp0s8`) + **`nfcapd` / `nfdump`** (coletor em `192.168.100.10:2055/UDP`, rotação de 60 s em `/var/cache/nfdump`), gerenciados pelo CoreLab na rota `/fluxos/` (`console-nfcapd.service` e `console-softflowd.service`).

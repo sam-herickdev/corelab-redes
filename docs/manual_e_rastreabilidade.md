@@ -38,13 +38,13 @@
 1. **Certificado TLS autoassinado:** adequado à rede isolada `lab`; não possui cadeia emitida por CA pública.
 2. **Clonagem VDI no SSD externo:** a clonagem completa de disco (`VBoxManage clonevm`) leva cerca de **1 a 2 minutos** e, por usar `HttpListener` sequencial em PowerShell 5.1, ocupa o agente durante o clone.
 3. **Orçamento físico de memória (16 GB RAM):** comporta o host Windows, Debian, Ubuntu cliente e instâncias VDI sob perfil Leve dentro do teto configurado (`5120 MB` / `3` instâncias), comprovando o fluxo completo, mas não a escala de uma turma inteira simultânea.
-4. **Inviolabilidade da auditoria (Seção 7.3):** a interface e o Django Admin impedem qualquer edição ou exclusão de `RegistroAuditoria`, porém essa proteção na aplicação não impede alteração direta no arquivo SQLite por alguém com acesso `root` ao sistema operacional.
+4. **Inviolabilidade da auditoria:** a interface e o Django Admin impedem qualquer edição ou exclusão de `RegistroAuditoria`, porém essa proteção na aplicação não impede alteração direta no arquivo SQLite por alguém com acesso `root` ao sistema operacional.
 
 ---
 
-## 2. Matriz de Rastreabilidade (Seção 9)
+## 2. Matriz de Rastreabilidade
 
-| ID | Requisito (`PARTEFINALLAB.pdf`) | Componente no CoreLab | Validação / Evidência | Status |
+| ID | Requisito da Arquitetura | Componente no CoreLab | Validação / Evidência | Status |
 |---|---|---|---|---|
 | **RF-BASE-01** | Preservar base N1/N2 Parte 1 (HTTP, FTP+publicação/hash, SMTP/IMAP/Enviados, SSH hostname) | `painel/integracao/{servicos,ftp,correio,ssh,metricas,logs}.py`, `tools/verificar_console.py` | Serviços ativos no Debian 13.6 + correção Postfix + testes de aceitação | Implementado |
 | **RF-SRV-01** | Ciclo de vida real (`iniciar`/`parar`/`reiniciar`) e recuperação independente de SSH/Apache | `deploy/console-agente.py`, `painel/integracao/agente.py`, `painel/templates/painel/servicos.html` | Execução via agente local `127.0.0.1:8765` com modal de confirmação e verificação pós-ação | Implementado |
@@ -55,7 +55,7 @@
 | **RF-USR-01** | Gestão de usuários e perfis exclusiva de administrador + e-mail restrito a `ContaAutorizada` | `painel/permissoes.py`, `/usuarios/`, `/api/usuarios/*`, `painel/templates/painel/usuarios.html` | Bloqueio de auto-desativação/auto-rebaixamento; admin só lê contas autorizadas | Implementado |
 | **RF-DNS-01** | Incremento 1 — DNS interno BIND 9 (zona direta `empresa.test` e reversa PTR) | `deploy/bind9/*`, `deploy/console-agente.py`, `/dns/`, `/api/dns/*` | `named-checkzone`/`named-checkconf`, incremento de serial SOA, consulta no Ubuntu | Implementado |
 | **RF-DHCP-01** | Incremento 2 — DHCPv4 Kea restrito a `enp0s8`, concessões e reservas por MAC | `deploy/kea/kea-dhcp4.conf`, `deploy/console-agente.py`, `/dhcp/`, `/api/dhcp/*` | `runuser -u _kea -- kea-dhcp4 -t`, reserva Ubuntu `.20`, migração/reversão documentada | Implementado |
-| **RF-VDI-01** | Incremento 3 — Laboratório Virtual sob demanda (3 pts) com agente Windows via Host-Only | `vdi_agente/vdi_agente.ps1`, `painel/models.py` (`InstanciaVDI`), `painel/integracao/vdi.py`, `/vdi/`, `/api/vdi/*` | Parser PS 5.1 (0 erros), prefixo `VDI-LAB-`, 7 estados, cotas transacionais, reconciliação | Implementado |
+| **RF-VDI-01** | Incremento 3 — Laboratório Virtual sob demanda (VDI) com agente Windows via Host-Only | `vdi_agente/vdi_agente.ps1`, `painel/models.py` (`InstanciaVDI`), `painel/integracao/vdi.py`, `/vdi/`, `/api/vdi/*` | Parser PS 5.1 (0 erros), prefixo `VDI-LAB-`, 7 estados, cotas transacionais, reconciliação | Implementado |
 | **RF-EXT-01** | Incremento 4 — Serviço exclusivo Opção 25 (Coletor NetFlow `softflowd`+`nfcapd`/`nfdump`) | `deploy/netflow/*`, `deploy/console-agente.py`, `/fluxos/`, `/api/netflow/*`, `docs/experimento_netflow.md` | Experimento real 2026-12-08 (106 fluxos / 31,8 MB / <10 MB RAM) | Implementado |
 | **RNF-UI-01** | Interface CoreLab acessível, 100% local (sem CDN), Tema Claro/Escuro e menu retrátil | `painel/static/painel/{console.css,console.js}`, `painel/templates/painel/{base,login,visao_geral}.html` | Zero cores hardcoded fora do `:root`, Chart.js adaptativo, logo IF + CoreLab | Implementado |
 | **RNF-DOC-01** | Documentação de Engenharia de Software (README, Infra, Arquitetura/API, 4 ADRs, Experimento, Manual) e Git | `README.md`, `docs/*.md`, `docs/adr/ADR-001..004.md`, `.gitignore`, `.gitattributes` | Histórico Git limpo na branch `main`, zero segredos versionados | Implementado |

@@ -7,7 +7,7 @@
 ---
 
 ## Contexto
-Na N1 e N2 Parte 1, a estação cliente Ubuntu usava IP estático (`192.168.100.20/24`) e resolução manual via `/etc/hosts`. A `PARTEFINALLAB.pdf` (Seções 8.1 e 8.2) exige substituir essa dependência por um servidor DNS interno gerenciado e um servidor DHCPv4 com concessões e reservas, sem impactar a interface NAT nem a rede do host.
+Na N1 e N2 Parte 1, a estação cliente Ubuntu usava IP estático (`192.168.100.20/24`) e resolução manual via `/etc/hosts`. Na especificação técnica da Parte Final, tornou-se necessário substituir essa dependência por um servidor DNS interno gerenciado e um servidor DHCPv4 com concessões e reservas, sem impactar a interface NAT nem a rede do host.
 
 ## Decisão
 1. **DNS Interno com BIND 9.20 (`named.service`):**
@@ -20,7 +20,7 @@ Na N1 e N2 Parte 1, a estação cliente Ubuntu usava IP estático (`192.168.100.
    - Validação real no Debian 13 executada sob o usuário `_kea` (`runuser -u _kea -- /usr/sbin/kea-dhcp4 -t /etc/kea/kea-dhcp4.conf`), preservando dono/grupo `root:_kea` e modo `0640`, com backup/rollback automático.
 
 ## Alternativas Consideradas
-- **`dnsmasq` (DNS + DHCP integrados):** mais simples, porém oferece menor separação de responsabilidades, menos transparência de zonas autoritativas SOA/NS/PTR e menor aderência aos comandos de validação (`named-checkzone`, `kea-dhcp4 -t`) referenciados no enunciado.
+- **`dnsmasq` (DNS + DHCP integrados):** mais simples, porém oferece menor separação de responsabilidades, menos transparência de zonas autoritativas SOA/NS/PTR e menor aderência aos comandos de validação (`named-checkzone`, `kea-dhcp4 -t`) adotados como padrão operacional no Debian 13.
 - **`isc-dhcp-server` (legado):** descontinuado (EOL pela ISC) e substituído oficialmente pelo Kea no Debian 13.
 
 ## Consequências e Limites

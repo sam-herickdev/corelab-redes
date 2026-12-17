@@ -7,7 +7,7 @@
 ---
 
 ## Contexto
-O Incremento 3 (`PARTEFINALLAB.pdf`, Seção 8.3 — 3 pontos) exige provisionamento automático de desktops virtuais sob demanda no VirtualBox do computador físico a partir do console rodando no Debian virtualizado, sem instalar VirtualBox dentro do Debian, respeitando as restrições de hardware do host (Intel Core i5-13420H, 16 GB RAM, SSD externo 1 TB) e sem Python instalado no host Windows.
+O Incremento 3 (Laboratório Virtual sob Demanda — VDI) exige provisionamento automático de desktops virtuais sob demanda no VirtualBox do computador físico a partir do console rodando no Debian virtualizado, sem instalar VirtualBox dentro do Debian, respeitando as restrições de hardware do host (Intel Core i5-13420H, 16 GB RAM, SSD externo 1 TB) e sem Python instalado no host Windows.
 
 ## Decisão
 1. **Agente VDI nativo em Windows PowerShell 5.1 (`vdi_agente/vdi_agente.ps1`):**
@@ -22,7 +22,7 @@ O Incremento 3 (`PARTEFINALLAB.pdf`, Seção 8.3 — 3 pontos) exige provisionam
 
 ## Alternativas Consideradas
 - **Instalar Python/FastAPI no Windows host:** rejeitada para evitar instalação de runtimes adicionais no host e manter implantação imediata com PowerShell 5.1 nativo.
-- **Executar VirtualBox/KVM aninhado dentro do Debian:** explicitamente desaconselhado pelo enunciado e inviável no orçamento de 16 GB de RAM.
+- **Executar VirtualBox/KVM aninhado dentro do Debian:** arquiteturalmente inadequado por sobrecarga de virtualização aninhada e inviável no orçamento de 16 GB de RAM.
 - **Usar rede NAT/Bridge para alcançar o host:** rejeitada por misturar planos de controle e dados e expor o agente fora do canal isolado.
 
 ## Consequências e Limites

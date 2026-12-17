@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Registro Formal do Serviço Exclusivo (Seção 8.4)
+## 1. Registro Formal do Serviço Exclusivo
 
 | Campo | Detalhamento |
 |---|---|
@@ -18,7 +18,7 @@
 
 ---
 
-## 2. Experimento Técnico Controlado (Seção 8.5)
+## 2. Experimento Técnico Controlado
 
 **Data de execução:** 2026-12-08  
 **Ambiente:** rede interna isolada `lab` (`enp0s8`), entre a estação cliente **Ubuntu** (`192.168.100.20`) e o servidor **Debian 13.6** (`192.168.100.10`), com `softflowd` exportando NetFlow v9 para `nfcapd` em `192.168.100.10:2055/UDP` (rotação de 60 s).

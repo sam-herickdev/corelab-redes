@@ -7,7 +7,7 @@
 ---
 
 ## Contexto
-Na evolução do CoreLab para a Parte Final (`PARTEFINALLAB.pdf`, Seções 5 e 6), o console passou a exigir:
+Na evolução do CoreLab para a Parte Final, a arquitetura do console passou a exigir:
 1. Iniciar, parar e reiniciar os serviços do Debian (`apache2`, `vsftpd`, `postfix`, `dovecot`, `ssh`, `named`, `kea-dhcp4-server`, `console-nfcapd`, `console-softflowd`) e editar configurações validadas com backup/rollback.
 2. Operar o próprio canal **SSH** e o **Apache** sem derrubar o painel nem perder a capacidade de iniciá-los novamente.
 3. Nunca executar a aplicação web Django como `root` nem conceder `sudo` irrestrito ao processo web.
